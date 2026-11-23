@@ -38,6 +38,9 @@ export async function getMerchantOrders() {
       pending_edits,
       created_at,
       delivery_worker_name,
+      dispatched_driver_name,
+      dispatched_vehicle_plate,
+      dispatched_at,
       is_credit,
       amount_paid,
       amount_received,
@@ -50,7 +53,7 @@ export async function getMerchantOrders() {
       )
     `)
     .eq("merchant_id", ctx.merchantId)
-    .in("status", ["pending", "preparing", "approved", "delivered"])
+    .in("status", ["pending", "preparing", "approved", "delivered", "dispatched"])
     .order("created_at", { ascending: false })
 
   if (error) {

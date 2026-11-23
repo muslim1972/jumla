@@ -29,12 +29,13 @@ interface OrdersClientProps {
   canConfirmPickingAsManager: boolean
   canPick: boolean
   canReceiveMoney: boolean
+  isSalesOnly?: boolean
   pickers: StaffMember[]
   requestedOrderId?: string
   requestedInvoiceNumber?: number
 }
 
-export function OrdersClient({ initialOrders = [], merchantId, currentUserId, warehouseEnabled, isStaff, canManagePicking, canAssignPicking, canConfirmPickingAsManager, canPick, canReceiveMoney, pickers, requestedOrderId, requestedInvoiceNumber }: OrdersClientProps) {
+export function OrdersClient({ initialOrders = [], merchantId, currentUserId, warehouseEnabled, isStaff, canManagePicking, canAssignPicking, canConfirmPickingAsManager, canPick, canReceiveMoney, isSalesOnly, pickers, requestedOrderId, requestedInvoiceNumber }: OrdersClientProps) {
   const router = useRouter()
   const handledOrderLinkRef = useRef<string | null>(null)
   const [orders, setOrders] = useState<any[]>(initialOrders)
@@ -55,7 +56,6 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
     pending: activeSection === "pending",
     preparing: activeSection === "preparing",
     approved: activeSection === "approved",
-    delivered: activeSection === "delivered",
     cancellation: activeSection === "cancellation",
   }
 
@@ -102,11 +102,12 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
       .select(`
         id, store_name, address, phone, total_rounded, subtotal, delivery_fee,
         invoice_number, status, cancel_requested, pending_edits, created_at, delivery_worker_name,
+        dispatched_driver_name, dispatched_vehicle_plate, dispatched_at,
         is_credit, amount_paid, delivered_at,
         items:order_items(id, product_name, product_price, quantity, unit_type)
       `)
       .eq("merchant_id", merchantId)
-      .in("status", ["pending", "preparing", "approved", "delivered"])
+      .in("status", ["pending", "preparing", "approved", "delivered", "dispatched"])
       .order("created_at", { ascending: false })
 
     if (fetchedOrders) setOrders(fetchedOrders)
@@ -229,8 +230,7 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
 
   const pendingOrders = orders.filter(o => o.status === "pending" && !o.cancel_requested)
   const preparingOrders = orders.filter(o => o.status === "preparing" && !o.cancel_requested)
-  const approvedOrders = orders.filter(o => o.status === "approved" && !o.cancel_requested)
-  const deliveredOrders = orders.filter(o => o.status === "delivered" && !o.cancel_requested)
+  const dispatchedOrders = orders.filter(o => (o.status === "approved" || o.status === "dispatched" || o.status === "delivered") && !o.cancel_requested)
   const cancellationRequests = orders.filter(o => o.cancel_requested)
 
   const handleApproveDeletion = async (orderId: string) => {
@@ -305,7 +305,7 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
           </div>
 
           {/* 2. قيد التجهيز في المخزن */}
-          {warehouseEnabled && (
+          {!isSalesOnly && warehouseEnabled && (
             <div className="rounded-xl border border-brand-orange/30 overflow-hidden bg-card shadow-2xs">
               <button
                 type="button"
@@ -347,87 +347,48 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
             </div>
           )}
 
-          {/* 3. بانتظار المندوب */}
-          <div className="rounded-xl border border-emerald-500/30 overflow-hidden bg-card shadow-2xs">
-            <button
-              type="button"
-              onClick={() => toggleSection('approved')}
-              className="w-full flex items-center justify-between p-2.5 sm:p-3 bg-emerald-500/10 hover:bg-emerald-500/15 transition-colors cursor-pointer text-right"
-            >
-              <div className="flex items-center gap-2">
-                <span className="p-1 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">
-                  <Truck className="w-4 h-4" />
-                </span>
-                <span className="font-black text-xs sm:text-sm text-foreground">
-                  بانتظار المندوب (مجهّزة)
-                </span>
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-                  approvedOrders.length > 0 
-                    ? "bg-emerald-600 text-white" 
-                    : "bg-muted text-muted-foreground"
-                }`}>
-                  {approvedOrders.length}
-                </span>
-              </div>
-              <div className="text-muted-foreground">
-                {openSections.approved ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </div>
-            </button>
-            {openSections.approved && (
-              <div className="p-2 sm:p-3 border-t border-emerald-500/20 bg-background/50">
-                {approvedOrders.length === 0 ? (
-                  <p className="text-xs text-muted-foreground p-3 text-center">لا توجد طلبات بانتظار المندوب حالياً.</p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
-                    {approvedOrders.map((order) => (
-                      <OrderCard key={order.id} order={order} isApproved={true} onClick={() => setSelectedOrder(order)} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* 4. مُسلمة بانتظار استلام المبلغ */}
-          <div className="rounded-xl border border-rose-500/30 overflow-hidden bg-card shadow-2xs">
-            <button
-              type="button"
-              onClick={() => toggleSection('delivered')}
-              className="w-full flex items-center justify-between p-2.5 sm:p-3 bg-rose-500/10 hover:bg-rose-500/15 transition-colors cursor-pointer text-right"
-            >
-              <div className="flex items-center gap-2">
-                <span className="p-1 rounded-lg bg-rose-500/20 text-rose-700 dark:text-rose-400">
-                  <CheckCircle className="w-4 h-4" />
-                </span>
-                <span className="font-black text-xs sm:text-sm text-foreground">
-                  مُسلمة بانتظار استلام المبلغ
-                </span>
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-                  deliveredOrders.length > 0 
-                    ? "bg-rose-600 text-white" 
-                    : "bg-muted text-muted-foreground"
-                }`}>
-                  {deliveredOrders.length}
-                </span>
-              </div>
-              <div className="text-muted-foreground">
-                {openSections.delivered ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </div>
-            </button>
-            {openSections.delivered && (
-              <div className="p-2 sm:p-3 border-t border-rose-500/20 bg-background/50">
-                {deliveredOrders.length === 0 ? (
-                  <p className="text-xs text-muted-foreground p-3 text-center">لا توجد طلبات بانتظار استلام المبلغ حالياً.</p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
-                    {deliveredOrders.map((order) => (
-                      <OrderCard key={order.id} order={order} isDelivered={true} onClick={() => setSelectedOrder(order)} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          {/* 3. منطلقة مع السائقين للتوصيل (أو مجهزة) */}
+          {!isSalesOnly && (
+            <div className="rounded-xl border border-emerald-500/30 overflow-hidden bg-card shadow-2xs">
+              <button
+                type="button"
+                onClick={() => toggleSection('approved')}
+                className="w-full flex items-center justify-between p-2.5 sm:p-3 bg-emerald-500/10 hover:bg-emerald-500/15 transition-colors cursor-pointer text-right"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="p-1 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">
+                    <Truck className="w-4 h-4" />
+                  </span>
+                  <span className="font-black text-xs sm:text-sm text-foreground">
+                    منطلقة مع السائقين للتوصيل (أو مجهّزة)
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
+                    dispatchedOrders.length > 0 
+                      ? "bg-emerald-600 text-white" 
+                      : "bg-muted text-muted-foreground"
+                  }`}>
+                    {dispatchedOrders.length}
+                  </span>
+                </div>
+                <div className="text-muted-foreground">
+                  {openSections.approved ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </div>
+              </button>
+              {openSections.approved && (
+                <div className="p-2 sm:p-3 border-t border-emerald-500/20 bg-background/50">
+                  {dispatchedOrders.length === 0 ? (
+                    <p className="text-xs text-muted-foreground p-3 text-center">لا توجد شحنات منطلقة مع السائقين حالياً.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
+                      {dispatchedOrders.map((order) => (
+                        <OrderCard key={order.id} order={order} isApproved={true} onClick={() => setSelectedOrder(order)} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 5. طلبات الإلغاء إن وجدت */}
           {cancellationRequests.length > 0 && (
@@ -921,16 +882,21 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, warehouseEnabled
                       </>
                     )}
 
-                    {isDelivered && canReceiveMoney && (
-                      <div className="flex items-center gap-2">
-                        <Button 
-                          onClick={onReceiveAmount} 
-                          disabled={isProcessing}
-                          className="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm h-9 sm:h-10"
-                        >
-                          {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4 ml-2" />}
-                          استلام المبلغ
-                        </Button>
+                    {(order.status === "dispatched" || order.status === "approved" || isDelivered) && (
+                      <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs space-y-1">
+                        <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+                          <span>عهدة الشحنة (مع السائق)</span>
+                          {order.dispatched_at && (
+                            <span className="text-[10px] text-muted-foreground font-mono" dir="ltr">
+                              {new Date(order.dispatched_at).toLocaleTimeString('ar-IQ', { timeStyle: 'short' })}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-muted-foreground flex gap-4 text-[11px]">
+                          <span>السائق: <b className="text-foreground">{order.dispatched_driver_name || order.delivery_worker_name || "—"}</b></span>
+                          <span>المركبة: <b className="text-foreground">{order.dispatched_vehicle_plate || "—"}</b></span>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground">التسوية المالية وقبض النقد يتم حصراً عبر مكتب الحسابات والقاصة.</p>
                       </div>
                     )}
                   </>

@@ -142,17 +142,64 @@ export function WarehouseStaffTab({ staff, pickerStats, canManage }: Props) {
   )
 }
 
+function applyRoleSelection(currentPerms: StaffPermission[], clicked: StaffPermission): StaffPermission[] {
+  if (clicked === "sales" || clicked === "pricing") {
+    if (currentPerms.includes("sales")) {
+      return []
+    }
+    return ["sales", "pricing"]
+  }
+  if (clicked === "warehouse") {
+    if (currentPerms.includes("warehouse")) {
+      return []
+    }
+    return ["warehouse"]
+  }
+  if (clicked === "picking") {
+    if (currentPerms.includes("picking")) {
+      return []
+    }
+    return ["picking"]
+  }
+  if (clicked === "cashier") {
+    if (currentPerms.includes("cashier")) {
+      return []
+    }
+    return ["cashier"]
+  }
+  return currentPerms
+}
+
+function isPermDisabled(perms: StaffPermission[], p: StaffPermission): boolean {
+  if (perms.length === 0) return false
+  if (perms.includes("sales")) {
+    return p !== "sales" && p !== "pricing"
+  }
+  if (perms.includes("warehouse")) {
+    return p !== "warehouse"
+  }
+  if (perms.includes("picking")) {
+    return p !== "picking"
+  }
+  if (perms.includes("cashier")) {
+    return p !== "cashier"
+  }
+  return false
+}
+
 function AddStaffDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [isPending, startTransition] = useTransition()
   const [fullName, setFullName] = useState("")
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState(generateStaffPassword())
   const [showPassword, setShowPassword] = useState(true)
-  const [perms, setPerms] = useState<StaffPermission[]>(["warehouse", "picking"])
+  const [perms, setPerms] = useState<StaffPermission[]>(["warehouse"])
   const [error, setError] = useState("")
 
-  const togglePerm = (p: StaffPermission) =>
-    setPerms(prev => prev.includes(p) ? prev.filter(x => x !== p) : [...prev, p])
+  const togglePerm = (p: StaffPermission) => {
+    if (isPermDisabled(perms, p)) return
+    setPerms(prev => applyRoleSelection(prev, p))
+  }
 
   const submit = () => {
     setError("")
@@ -161,7 +208,7 @@ function AddStaffDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
       if (res?.error) setError(res.error)
       else {
         onOpenChange(false)
-        setFullName(""); setUsername(""); setPassword(generateStaffPassword()); setPerms(["warehouse", "picking"])
+        setFullName(""); setUsername(""); setPassword(generateStaffPassword()); setPerms(["warehouse"])
       }
     })
   }
@@ -203,17 +250,44 @@ function AddStaffDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs">صلاحيات الموظف</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-bold">صلاحيات الموظف (فصل الواجبات SoD)</Label>
+              <span className="text-[10px] text-muted-foreground font-medium">اختر دوراً وظيفياً واحداً فقط</span>
+            </div>
             <div className="space-y-1.5">
-              {(Object.keys(STAFF_PERMISSION_LABELS) as StaffPermission[]).map(p => (
-                <label key={p} className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-muted/30 cursor-pointer">
-                  <input type="checkbox" checked={perms.includes(p)} onChange={() => togglePerm(p)} className="accent-[var(--brand-orange)] w-4 h-4" />
-                  <div>
-                    <div className="text-xs font-black">{STAFF_PERMISSION_LABELS[p].label}</div>
-                    <div className="text-[10px] text-muted-foreground">{STAFF_PERMISSION_LABELS[p].desc}</div>
-                  </div>
-                </label>
-              ))}
+              {(Object.keys(STAFF_PERMISSION_LABELS) as StaffPermission[]).map(p => {
+                const disabled = isPermDisabled(perms, p)
+                const checked = perms.includes(p)
+                return (
+                  <label
+                    key={p}
+                    className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${
+                      disabled
+                        ? "opacity-35 cursor-not-allowed bg-muted/10 border-border/50"
+                        : checked
+                        ? "border-[var(--brand-orange)]/60 bg-[var(--brand-orange)]/5 cursor-pointer shadow-sm"
+                        : "border-border bg-muted/30 hover:bg-muted/50 cursor-pointer"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={disabled}
+                      onChange={() => togglePerm(p)}
+                      className="accent-[var(--brand-orange)] w-4 h-4"
+                    />
+                    <div className="flex-1">
+                      <div className="text-xs font-black flex items-center justify-between">
+                        <span>{STAFF_PERMISSION_LABELS[p].label}</span>
+                        {p === "pricing" && perms.includes("sales") && (
+                          <span className="text-[9px] text-[var(--brand-orange)] font-bold">مقترن تلقائياً بالمبيعات</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">{STAFF_PERMISSION_LABELS[p].desc}</div>
+                    </div>
+                  </label>
+                )
+              })}
             </div>
           </div>
 
@@ -234,6 +308,11 @@ function EditStaffDialog({ staff, onClose }: { staff: StaffMember | null; onClos
   const [error, setError] = useState("")
 
   if (!staff) return null
+
+  const togglePerm = (p: StaffPermission) => {
+    if (isPermDisabled(perms, p)) return
+    setPerms(prev => applyRoleSelection(prev, p))
+  }
 
   const submit = () => {
     setError("")
@@ -258,19 +337,44 @@ function EditStaffDialog({ staff, onClose }: { staff: StaffMember | null; onClos
             <Input value={fullName} onChange={e => setFullName(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">الصلاحيات</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-bold">الصلاحيات (فصل الواجبات SoD)</Label>
+              <span className="text-[10px] text-muted-foreground font-medium">دور وظيفي واحد فقط</span>
+            </div>
             <div className="space-y-1.5">
-              {(Object.keys(STAFF_PERMISSION_LABELS) as StaffPermission[]).map(p => (
-                <label key={p} className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-muted/30 cursor-pointer">
-                  <input type="checkbox" checked={perms.includes(p)}
-                    onChange={() => setPerms(prev => prev.includes(p) ? prev.filter(x => x !== p) : [...prev, p])}
-                    className="accent-[var(--brand-orange)] w-4 h-4" />
-                  <div>
-                    <div className="text-xs font-black">{STAFF_PERMISSION_LABELS[p].label}</div>
-                    <div className="text-[10px] text-muted-foreground">{STAFF_PERMISSION_LABELS[p].desc}</div>
-                  </div>
-                </label>
-              ))}
+              {(Object.keys(STAFF_PERMISSION_LABELS) as StaffPermission[]).map(p => {
+                const disabled = isPermDisabled(perms, p)
+                const checked = perms.includes(p)
+                return (
+                  <label
+                    key={p}
+                    className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${
+                      disabled
+                        ? "opacity-35 cursor-not-allowed bg-muted/10 border-border/50"
+                        : checked
+                        ? "border-[var(--brand-orange)]/60 bg-[var(--brand-orange)]/5 cursor-pointer shadow-sm"
+                        : "border-border bg-muted/30 hover:bg-muted/50 cursor-pointer"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={disabled}
+                      onChange={() => togglePerm(p)}
+                      className="accent-[var(--brand-orange)] w-4 h-4"
+                    />
+                    <div className="flex-1">
+                      <div className="text-xs font-black flex items-center justify-between">
+                        <span>{STAFF_PERMISSION_LABELS[p].label}</span>
+                        {p === "pricing" && perms.includes("sales") && (
+                          <span className="text-[9px] text-[var(--brand-orange)] font-bold">مقترن تلقائياً بالمبيعات</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">{STAFF_PERMISSION_LABELS[p].desc}</div>
+                    </div>
+                  </label>
+                )
+              })}
             </div>
           </div>
           <Button onClick={submit} disabled={isPending} className="w-full font-bold">

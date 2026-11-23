@@ -96,6 +96,7 @@ export default async function MerchantLayout({
                     sales: ctx.permissions.includes("sales"),
                     warehouse: ctx.permissions.includes("warehouse"),
                     picking: ctx.permissions.includes("picking"),
+                    cashier: ctx.permissions.includes("cashier"),
                   }
                 : null
             }

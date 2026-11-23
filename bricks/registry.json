@@ -176,6 +176,8 @@
         "src/app/(merchant)/dashboard/archive/page.tsx",
         "src/app/(merchant)/dashboard/billing/billing-list-client.tsx",
         "src/app/(merchant)/dashboard/billing/page.tsx",
+        "src/app/(merchant)/dashboard/cashier/cashier-client.tsx",
+        "src/app/(merchant)/dashboard/cashier/page.tsx",
         "src/app/(merchant)/dashboard/loading.tsx",
         "src/app/(merchant)/dashboard/orders/actions.ts",
         "src/app/(merchant)/dashboard/orders/orders-client.tsx",
@@ -223,7 +225,11 @@
         "get_assigned_picking_lists",
         "assign_picking_worker",
         "confirm_picking_atomic",
-        "confirm_picking_handover"
+        "confirm_picking_handover",
+        "dispatch_picking_order",
+        "confirm_warehouse_return",
+        "settle_cashier_order",
+        "get_cashier_invoice_lookup"
       ]
     },
     "FE-DEBT-01": {

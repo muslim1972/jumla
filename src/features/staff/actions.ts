@@ -13,7 +13,7 @@ import type { StaffPermission } from "@/features/warehouse/lib/types"
 // ============================================================================
 
 const MAX_STAFF = 10
-const VALID_PERMISSIONS: StaffPermission[] = ["sales", "warehouse", "picking", "pricing"]
+const VALID_PERMISSIONS: StaffPermission[] = ["sales", "warehouse", "picking", "pricing", "cashier"]
 
 function sanitizePermissions(raw: unknown): StaffPermission[] {
   if (!Array.isArray(raw)) return []

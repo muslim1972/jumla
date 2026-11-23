@@ -383,3 +383,297 @@ export async function confirmPickupByRep(orderId: string) {
   refresh()
   return { success: true }
 }
+
+/** تسليم الشحنة للسائق وانطلاقها للتوصيل مع تثبيت اسم السائق ورقم المركبة */
+export async function dispatchPickingOrder(listId: string, driverName: string, vehiclePlate: string) {
+  const ctx = await getActorContext()
+  if (!ctx) return { error: "غير مصرح" }
+  if (!hasPermission(ctx, "picking") && !hasPermission(ctx, "warehouse")) {
+    return { error: "تسليم الشحنة محصور بمسؤول التجهيز أو إدارة المخازن" }
+  }
+
+  const cleanDriver = driverName.trim()
+  const cleanPlate = vehiclePlate.trim()
+  if (!cleanDriver) return { error: "يجب إدخال اسم السائق" }
+  if (!cleanPlate) return { error: "يجب إدخال رقم مركبة التوصيل" }
+
+  const supabase = await createClient()
+
+  // محاولة عبر RPC المحصن أولاً
+  const { data, error } = await supabase.rpc("dispatch_picking_order", {
+    p_list_id: listId,
+    p_driver_name: cleanDriver,
+    p_vehicle_plate: cleanPlate,
+  })
+
+  if (!error && data?.success) {
+    refresh()
+    revalidatePath("/dashboard/orders")
+    return { success: true, ...data }
+  }
+
+  // مسار توافقي مباشر في حال لم يُنفّذ ملف SQL بعد في السحابة
+  const { data: list, error: listErr } = await supabase
+    .from("picking_lists")
+    .select("id, order_id, merchant_id, status")
+    .eq("id", listId)
+    .single()
+
+  if (listErr || !list || list.merchant_id !== ctx.merchantId) {
+    return { error: listErr?.message || "تعذر العثور على قائمة التجهيز" }
+  }
+
+  const now = new Date().toISOString()
+
+  const { error: updateListErr } = await supabase
+    .from("picking_lists")
+    .update({
+      status: "dispatched",
+      dispatched_driver_name: cleanDriver,
+      dispatched_vehicle_plate: cleanPlate,
+      dispatched_at: now,
+      handed_over_at: now,
+      handed_over_name: ctx.fullName || "مسؤول التجهيز",
+    })
+    .eq("id", list.id)
+
+  if (updateListErr) return { error: updateListErr.message }
+
+  const { error: updateOrderErr } = await supabase
+    .from("orders")
+    .update({
+      status: "dispatched",
+      dispatched_driver_name: cleanDriver,
+      dispatched_vehicle_plate: cleanPlate,
+      dispatched_at: now,
+    })
+    .eq("id", list.order_id)
+
+  if (updateOrderErr) return { error: updateOrderErr.message }
+
+  refresh()
+  revalidatePath("/dashboard/orders")
+  return { success: true, driver_name: cleanDriver, vehicle_plate: cleanPlate }
+}
+
+/** تأييد أمين المخزن لاستلام المواد المعادة من السائق وإرجاعها للرصيد */
+export async function confirmWarehouseReturn(
+  listId: string,
+  returns: { item_id: string; returned_quantity: number; return_reason?: string }[]
+) {
+  const ctx = await getActorContext()
+  if (!ctx) return { error: "غير مصرح" }
+  if (!hasPermission(ctx, "warehouse")) {
+    return { error: "تأييد المرتجع محصور بأمين المخزن" }
+  }
+
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc("confirm_warehouse_return", {
+    p_list_id: listId,
+    p_returns: returns,
+  })
+
+  if (error) return { error: error.message }
+
+  refresh()
+  revalidatePath("/dashboard/orders")
+  revalidatePath("/dashboard/cashier")
+  return { success: true, ...data }
+}
+
+/** تسوية الفاتورة في مكتب الحسابات والقاصة (الحالات الثلاث) */
+export async function settleCashierOrder(
+  orderId: string,
+  cashReceived: number,
+  isCredit: boolean,
+  notes?: string
+) {
+  const ctx = await getActorContext()
+  if (!ctx) return { error: "غير مصرح" }
+  if (!hasPermission(ctx, "cashier")) {
+    return { error: "تسوية الفواتير وقبض النقد محصور بأمين الصندوق" }
+  }
+
+  const supabase = await createClient()
+
+  // استدعاء دالة التسوية الذرية
+  const { data, error } = await supabase.rpc("settle_cashier_order", {
+    p_order_id: orderId,
+    p_cash_received: cashReceived,
+    p_is_credit: isCredit,
+    p_notes: notes || null,
+  })
+
+  if (!error && data?.success) {
+    refresh()
+    revalidatePath("/dashboard/orders")
+    revalidatePath("/dashboard/cashier")
+    revalidatePath("/dashboard/debts")
+    return { success: true, ...data }
+  }
+
+  // مسار توافقي مباشر في حال تأخر تنفيذ RPC
+  const { data: order, error: orderErr } = await supabase
+    .from("orders")
+    .select("id, merchant_id, user_id, total_rounded, returned_amount, invoice_number")
+    .eq("id", orderId)
+    .single()
+
+  if (orderErr || !order || order.merchant_id !== ctx.merchantId) {
+    return { error: orderErr?.message || "تعذر العثور على أمر البيع" }
+  }
+
+  const netRequired = Math.max(0, (order.total_rounded || 0) - (order.returned_amount || 0))
+
+  if (isCredit) {
+    // التحقق من قائمة الثقات
+    const { data: trusted } = await supabase
+      .from("trusted_buyers")
+      .select("id")
+      .eq("merchant_id", ctx.merchantId)
+      .eq("buyer_id", order.user_id)
+      .maybeSingle()
+
+    if (!trusted) {
+      return { error: "لا يمكن ترحيل آجل لمشتري غير مدرج في قائمة الثقات" }
+    }
+  } else if (cashReceived < netRequired) {
+    return { error: `المبلغ المسدد أقل من الصافي المطلوب (${netRequired.toLocaleString()} د.ع)` }
+  }
+
+  const debtAmount = isCredit ? Math.max(0, netRequired - cashReceived) : 0
+  const now = new Date().toISOString()
+
+  const { error: updErr } = await supabase
+    .from("orders")
+    .update({
+      status: "completed",
+      amount_paid: cashReceived,
+      is_credit: debtAmount > 0,
+      delivered_at: now,
+      cashier_received_at: now,
+      cashier_staff_id: ctx.userId,
+      cashier_staff_name: ctx.fullName || "أمين الصندوق",
+      cashier_notes: notes?.trim() || null,
+    })
+    .eq("id", orderId)
+
+  if (updErr) return { error: updErr.message }
+
+  await supabase
+    .from("picking_lists")
+    .update({
+      status: "completed",
+      cashier_settled_at: now,
+      cashier_settled_by: ctx.userId,
+    })
+    .eq("order_id", orderId)
+
+  refresh()
+  revalidatePath("/dashboard/orders")
+  revalidatePath("/dashboard/cashier")
+  revalidatePath("/dashboard/debts")
+
+  return {
+    success: true,
+    order_id: order.id,
+    invoice_number: order.invoice_number,
+    cash_received: cashReceived,
+    debt_amount: debtAmount,
+    is_credit: debtAmount > 0,
+    net_required: netRequired,
+  }
+}
+
+/** بحث واستعلام سريع لفاتورة الكاشير برقم الفاتورة */
+export async function getCashierInvoiceLookup(invoiceNumber: number) {
+  const ctx = await getActorContext()
+  if (!ctx) return { error: "غير مصرح" }
+  if (!hasPermission(ctx, "cashier")) {
+    return { error: "الاستعلام في فواتير الكاشير محصور بأمين الصندوق" }
+  }
+
+  const supabase = await createClient()
+
+  // محاولة عبر RPC
+  const { data: rpcData, error: rpcError } = await supabase.rpc("get_cashier_invoice_lookup", {
+    p_merchant_id: ctx.merchantId,
+    p_invoice_number: invoiceNumber,
+  })
+
+  if (!rpcError && rpcData?.order) {
+    return { data: rpcData }
+  }
+
+  // مسار استعلام توافقي مباشر
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select(`
+      id, invoice_number, status, store_name, phone, total_rounded,
+      returned_amount, amount_paid, is_credit, dispatched_driver_name,
+      dispatched_vehicle_plate, dispatched_at, created_at, user_id
+    `)
+    .eq("merchant_id", ctx.merchantId)
+    .eq("invoice_number", invoiceNumber)
+    .maybeSingle()
+
+  if (orderError) return { error: orderError.message }
+  if (!order) return { error: "لا توجد فاتورة بهذا الرقم" }
+
+  // التحقق من قائمة الثقات
+  const { data: trusted } = await supabase
+    .from("trusted_buyers")
+    .select("id")
+    .eq("merchant_id", ctx.merchantId)
+    .eq("buyer_id", order.user_id)
+    .maybeSingle()
+
+  // جلب قائمة التجهيز وبنودها
+  const { data: pl } = await supabase
+    .from("picking_lists")
+    .select("id, status, picker_name, issued_at, picked_at, dispatched_at")
+    .eq("order_id", order.id)
+    .maybeSingle()
+
+  let items: any[] = []
+  if (pl) {
+    const { data: rawItems } = await supabase
+      .from("picking_list_items")
+      .select(`
+        id, product_name, unit_type, ordered_quantity, confirmed_quantity,
+        returned_quantity, return_reason, return_confirmed_name, return_confirmed_at,
+        order_item_id
+      `)
+      .eq("picking_list_id", pl.id)
+
+    if (rawItems && rawItems.length > 0) {
+      const orderItemIds = rawItems.map(it => it.order_item_id).filter(Boolean)
+      const { data: orderItems } = await supabase
+        .from("order_items")
+        .select("id, price_per_unit, total_price")
+        .in("id", orderItemIds)
+
+      const priceMap = new Map((orderItems || []).map(oi => [oi.id, oi]))
+
+      items = rawItems.map(it => {
+        const oi = priceMap.get(it.order_item_id)
+        return {
+          ...it,
+          price_per_unit: oi?.price_per_unit ?? 0,
+          total_price: oi?.total_price ?? 0,
+        }
+      })
+    }
+  }
+
+  return {
+    data: {
+      order: {
+        ...order,
+        is_trusted_buyer: !!trusted,
+      },
+      picking_list: pl ? { ...pl, items } : null,
+    },
+  }
+}

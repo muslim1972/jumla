@@ -79,7 +79,8 @@ export default async function MerchantOrdersPage({
       canAssignPicking={canAssignPicking}
       canConfirmPickingAsManager={!ctx.isStaff || hasPermission(ctx, "warehouse")}
       canPick={!ctx.isStaff || hasPermission(ctx, "picking") || hasPermission(ctx, "warehouse")}
-      canReceiveMoney={!ctx.isStaff}
+      canReceiveMoney={!ctx.isStaff || hasPermission(ctx, "cashier")}
+      isSalesOnly={ctx.isStaff && hasPermission(ctx, "sales") && !hasPermission(ctx, "warehouse")}
       pickers={pickers}
       requestedOrderId={requestedOrderId}
       requestedInvoiceNumber={requestedInvoiceNumber}

@@ -21,6 +21,7 @@ export interface ActorContext {
 
 /** ترتيب الصفحة الرئيسية المناسبة للموظف حسب صلاحياته */
 export function resolveStaffHome(permissions: StaffPermission[]): string {
+  if (permissions.includes("cashier")) return "/dashboard/cashier"
   if (permissions.includes("warehouse")) return "/dashboard/warehouses"
   if (permissions.includes("sales")) return "/dashboard/orders"
   if (permissions.includes("picking")) return "/dashboard/picking"
@@ -46,7 +47,7 @@ export const getActorContext = cache(async (): Promise<ActorContext | null> => {
       role: "merchant",
       merchantId: user.id,
       fullName: profile.full_name || null,
-      permissions: ["sales", "warehouse", "picking", "pricing"],
+      permissions: ["sales", "warehouse", "picking", "pricing", "cashier"],
       isStaff: false,
       warehouseEnabled: !!profile.warehouse_enabled,
     }

@@ -4,8 +4,8 @@ import { useEffect, useState, useTransition } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Loader2, Printer, ClipboardList, UserCheck, CheckCircle2, XCircle, Handshake } from "lucide-react"
-import { getPickingListByOrder, assignPicker, confirmPicking, cancelPickingList } from "@/features/warehouse/picking/actions"
+import { Loader2, Printer, ClipboardList, UserCheck, CheckCircle2, XCircle, Handshake, Truck } from "lucide-react"
+import { getPickingListByOrder, assignPicker, confirmPicking, cancelPickingList, dispatchPickingOrder, confirmWarehouseReturn } from "@/features/warehouse/picking/actions"
 import type { PickingList, StaffMember } from "@/features/warehouse/lib/types"
 
 interface Props {
@@ -25,8 +25,11 @@ interface Props {
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   issued: { label: "صادرة — بانتظار الجمع", cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
-  picked: { label: "جُمعت — بانتظار تسليم المندوب", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
-  handed_over: { label: "سُلّمت للمندوب", cls: "bg-brand-blue/10 text-brand-blue" },
+  picked: { label: "جُمعت — جاهزة برصيف التجهيز", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
+  staged: { label: "جاهزة برصيف التجهيز", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
+  dispatched: { label: "منطلقة مع السائق للتوصيل", cls: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
+  handed_over: { label: "سُلّمت للسائق", cls: "bg-brand-blue/10 text-brand-blue" },
+  completed: { label: "مسددة ومكتملة في القاصة", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   cancelled: { label: "ملغاة", cls: "bg-red-500/10 text-red-600 dark:text-red-400" },
 }
 
@@ -38,6 +41,10 @@ export function PickingDialog({ orderId, invoiceNumber, storeName, currentUserId
   const [error, setError] = useState("")
   const [confirmQty, setConfirmQty] = useState<Record<string, string>>({})
   const [reasons, setReasons] = useState<Record<string, string>>({})
+  const [driverName, setDriverName] = useState("")
+  const [vehiclePlate, setVehiclePlate] = useState("")
+  const [returnedQty, setReturnedQty] = useState<Record<string, string>>({})
+  const [showReturnConfirm, setShowReturnConfirm] = useState(false)
 
   useEffect(() => {
     if (!open || !orderId) return
@@ -101,6 +108,60 @@ export function PickingDialog({ orderId, invoiceNumber, storeName, currentUserId
       const res = await cancelPickingList(list.id)
       if (res?.error) setError(res.error)
       else onOpenChange(false)
+    })
+  }
+
+  const doDispatch = () => {
+    if (!list) return
+    const cleanDriver = driverName.trim()
+    const cleanPlate = vehiclePlate.trim()
+    if (!cleanDriver) {
+      setError("يرجى إدخال اسم السائق المكلف بالتوصيل")
+      return
+    }
+    if (!cleanPlate) {
+      setError("يرجى إدخال رقم مركبة التوصيل")
+      return
+    }
+    setError("")
+    startTransition(async () => {
+      const res = await dispatchPickingOrder(list.id, cleanDriver, cleanPlate)
+      if (res?.error) setError(res.error)
+      else {
+        setList(prev => prev ? {
+          ...prev,
+          status: "dispatched" as any,
+          dispatched_driver_name: cleanDriver,
+          dispatched_vehicle_plate: cleanPlate,
+        } : prev)
+      }
+    })
+  }
+
+  const doConfirmReturn = () => {
+    if (!list) return
+    const returns = (list.items || [])
+      .map(it => ({
+        item_id: it.id,
+        returned_quantity: parseInt(returnedQty[it.id] ?? "0", 10) || 0,
+        return_reason: "مرتجع من المشتري عند التوصيل",
+      }))
+      .filter(r => r.returned_quantity > 0)
+
+    if (returns.length === 0) {
+      setError("يرجى إدخال كمية المرتجع لمادة واحدة على الأقل")
+      return
+    }
+
+    setError("")
+    startTransition(async () => {
+      const res = await confirmWarehouseReturn(list.id, returns)
+      if (res?.error) setError(res.error)
+      else {
+        alert("تم تأييد استلام المواد المعادة وإعادتها لرصيد المخزن بنجاح.")
+        setShowReturnConfirm(false)
+        onOpenChange(false)
+      }
     })
   }
 
@@ -282,15 +343,99 @@ th,td{padding:8px 10px}.foot{margin-top:18px;font-size:11px;color:#888;text-alig
                   <XCircle className="w-3.5 h-3.5 ml-1" /> إلغاء القائمة
                 </Button>
               )}
-              {list.status === "picked" && (
-                <div className="flex items-center gap-2 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                  <Handshake className="w-4 h-4" />
-                  بانتظار استلام المندوب للقائمة — سيُثبَّت اسمه ووقت الاستلام، ثم يظهر الطلب في «بانتظار المندوب»
+              {/* بطاقة تسليم الشحنة للسائق وانطلاقها */}
+              {(list.status === "picked" || (list.status as string) === "staged") && (
+                <div className="w-full p-3 rounded-xl border border-blue-500/30 bg-blue-500/5 space-y-2.5 mt-2">
+                  <div className="flex items-center gap-2 font-bold text-xs text-blue-900 dark:text-blue-300">
+                    <Truck className="w-4 h-4 text-blue-600" />
+                    <span>تسليم الشحنة للسائق وانطلاقها للتوصيل</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold text-foreground">اسم السائق المكلف</label>
+                      <Input
+                        value={driverName}
+                        onChange={e => setDriverName(e.target.value)}
+                        placeholder="مثال: سعدون كاظم"
+                        className="h-8 text-xs bg-background"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold text-foreground">رقم المركبة</label>
+                      <Input
+                        value={vehiclePlate}
+                        onChange={e => setVehiclePlate(e.target.value)}
+                        placeholder="مثال: بغداد 45892 خ"
+                        className="h-8 text-xs bg-background"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    <Button size="sm" onClick={doDispatch} disabled={isPending} className="font-bold bg-blue-600 hover:bg-blue-700 text-white">
+                      {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><Truck className="w-3.5 h-3.5 ml-1" /> تسليم للسائق وانطلاق الشحنة</>}
+                    </Button>
+                  </div>
                 </div>
               )}
+
+              {(list.status as string) === "dispatched" && (
+                <div className="w-full space-y-2 mt-2">
+                  <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between text-xs">
+                    <span className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <Truck className="w-4 h-4 text-emerald-600" />
+                      الشحنة منطلقة مع السائق: <b>{(list as any).dispatched_driver_name || "—"}</b>
+                    </span>
+                    <span className="text-muted-foreground font-mono">
+                      مركبة: <b>{(list as any).dispatched_vehicle_plate || "—"}</b>
+                    </span>
+                  </div>
+
+                  {canManage && (
+                    <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-amber-900 dark:text-amber-300">تأييد استلام بضاعة معادة من السائق للمخزن:</span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setShowReturnConfirm(!showReturnConfirm)}
+                          className="text-xs font-bold h-7 border-amber-500/30"
+                        >
+                          {showReturnConfirm ? "إلغاء المرتجع" : "تسجيل مرتجع مؤيد"}
+                        </Button>
+                      </div>
+
+                      {showReturnConfirm && (
+                        <div className="space-y-2 pt-2 border-t border-amber-500/20">
+                          {(list.items || []).map(it => (
+                            <div key={it.id} className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold flex-1 truncate">{it.product_name} ({it.unit_type})</span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] text-muted-foreground">المرتجع:</span>
+                                <Input
+                                  dir="ltr"
+                                  inputMode="numeric"
+                                  className="w-16 h-7 text-center font-bold text-xs"
+                                  value={returnedQty[it.id] ?? "0"}
+                                  onChange={e => setReturnedQty(prev => ({ ...prev, [it.id]: e.target.value.replace(/[^\d]/g, "") }))}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                          <div className="flex justify-end pt-1">
+                            <Button size="sm" onClick={doConfirmReturn} disabled={isPending} className="font-bold bg-amber-600 hover:bg-amber-700 text-white">
+                              {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "تأييد استلام المرتجع وإعادته للمخزن"}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {list.status === "handed_over" && (
                 <div className="text-[11px] font-bold text-brand-blue">
-                  سُلّمت للمندوب: {list.handed_over_name} — من هنا فصاعداً أي نقص يُحمَّل لعامل التجهيز: {list.picker_name || "—"}
+                  سُلّمت للمندوب: {list.handed_over_name} — المسؤول عن التجهيز: {list.picker_name || "—"}
                 </div>
               )}
             </div>

@@ -74,13 +74,14 @@ export interface WarehouseMovement {
 }
 
 /** صلاحيات موظف التاجر الداخلي */
-export type StaffPermission = "sales" | "warehouse" | "picking" | "pricing"
+export type StaffPermission = "sales" | "warehouse" | "picking" | "pricing" | "cashier"
 
 export const STAFF_PERMISSION_LABELS: Record<StaffPermission, { label: string; desc: string }> = {
-  sales: { label: "المبيعات وإصدار الفواتير", desc: "معالجة الطلبات الواردة، الطباعة، تسليم للمندوب" },
-  warehouse: { label: "العمل على المخازن", desc: "إدخال وإخراج الكميات، الجرد، إصدار قوائم التجهيز" },
-  picking: { label: "التجهيز وجمع المواد", desc: "تأكيد جمع قوائم التجهيز المُعيَّن بها" },
+  sales: { label: "المبيعات وإصدار الفواتير", desc: "معالجة الطلبات الواردة، الطباعة، واعتماد البيع" },
+  warehouse: { label: "العمل على المخازن", desc: "إدخال وإخراج الكميات، الجرد، إصدار قوائم التجهيز، وتأييد المرتجع" },
+  picking: { label: "التجهيز وجمع المواد", desc: "مطابقة بنود القائمة، تعيين السائق والمركبة، وانطلاق الشحنة" },
   pricing: { label: "تعديل الأسعار وحدود التنبيه", desc: "تغيير أسعار البيع وحد أدنى للكمية" },
+  cashier: { label: "الحسابات والقاصة", desc: "استلام النقد من السائقين، تسوية الآجل للثقات، وإيداع القاصة" },
 }
 
 export interface StaffMember {
