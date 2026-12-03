@@ -31,10 +31,19 @@ function getOrderHref(
     : fallback
 }
 
+export function getRoleHomeHref(userRole?: string | null): string {
+  if (userRole === "merchant" || userRole === "merchant_staff") return "/dashboard"
+  if (userRole === "admin") return "/admin"
+  if (userRole === "support" || userRole === "call_center") return "/support"
+  if (userRole === "materials") return "/materials"
+  return "/"
+}
+
 export function getNotificationHref(
   title: string,
   message: string,
   orderId?: string | null,
+  userRole?: string | null,
 ) {
   switch (title) {
     case "تم تعديل قائمة مشترياتك":
@@ -61,7 +70,7 @@ export function getNotificationHref(
     case "طلب تسجيل حساب جديد 🔔":
       return "/admin?tab=users&approval=pending"
     case "تم تفعيل حسابك بنجاح! 🎉":
-      return "/"
+      return getRoleHomeHref(userRole)
     case "إشعار بشأن تفعيل الحساب ⚠️":
       return "/awaiting-approval"
     case "طلب طرح مخزني بانتظار اعتمادك":

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useCallback } from "react"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { Bell, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { createClient } from "@/utils/supabase/client"
@@ -30,8 +30,9 @@ function timeAgo(dateStr: string) {
   return new Date(dateStr).toLocaleDateString("ar-IQ", { year: "numeric", month: "short", day: "numeric" })
 }
 
-export function NotificationCenter() {
+export function NotificationCenter({ userRole }: { userRole?: string | null }) {
   const router = useRouter()
+  const pathname = usePathname()
   const [isOpen, setIsOpen] = useState(false)
   const [items, setItems] = useState<NotificationItem[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -107,8 +108,12 @@ export function NotificationCenter() {
     setIsOpen(false)
     const title = n.title || ""
     const message = n.message || ""
+    const targetHref = getNotificationHref(title, message, n.order_id, userRole)
 
-    router.push(getNotificationHref(title, message, n.order_id))
+    if (targetHref === pathname) {
+      return
+    }
+    router.push(targetHref)
   }
 
   return (

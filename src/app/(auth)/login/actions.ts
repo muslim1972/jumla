@@ -64,11 +64,12 @@ export async function signIn(formData: FormData) {
   }
 
   // فحص الحظر والموافقة: منع دخول الحسابات المحظورة أو المعلقة فور نجاح التحقق من كلمة المرور
+  let targetPath = "/"
   const { data: { user } } = await supabase.auth.getUser()
   if (user) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("banned_until, approval_status")
+      .select("role, banned_until, approval_status")
       .eq("id", user.id)
       .single()
 
@@ -101,9 +102,14 @@ export async function signIn(formData: FormData) {
           : `تم حظرك من التطبيق حتى ${new Date(bannedUntil).toLocaleString("ar-IQ")}. للاستفسار يرجى التواصل مع الدعم.`,
       }
     }
+
+    if (profile?.role === "admin") targetPath = "/admin"
+    else if (profile?.role === "merchant" || profile?.role === "merchant_staff") targetPath = "/dashboard"
+    else if (profile?.role === "support" || profile?.role === "call_center") targetPath = "/support"
+    else if (profile?.role === "materials") targetPath = "/materials"
   }
 
-  return redirect("/")
+  return redirect(targetPath)
 }
 
 export async function checkUserRole(identity: string) {

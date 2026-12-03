@@ -17,6 +17,7 @@
         "src/app/(app)/page.tsx",
         "src/app/(app)/support/page.tsx",
         "src/app/api/cron/keep-alive/route.ts",
+        "src/app/error.tsx",
         "src/app/favicon.ico",
         "src/app/globals.css",
         "src/app/layout.tsx",

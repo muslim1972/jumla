@@ -14,16 +14,39 @@ export default async function Home() {
   const { data: { user } } = await supabase.auth.getUser()
 
   let userRole = "guest"
+  let profile: { role: string; full_name: string | null } | null = null
 
-  const [profileResponse, productsResponse, cartResponse, categoriesResponse] = await Promise.all([
-    user
-      ? supabase
-          .from('profiles')
-          .select('role, full_name')
-          .eq('id', user.id)
-          .single()
-      : Promise.resolve({ data: null, error: null }),
-    // select('*') مثل الصفحات العاملة (المتجر ولوحة التاجر)
+  // فحص دور المستخدم أولاً قبل سحب 500 منتج لتفادي التأخير وفشل التوجيه (Redirect Timeout)
+  if (user) {
+    const { data: profileData } = await supabase
+      .from('profiles')
+      .select('role, full_name')
+      .eq('id', user.id)
+      .single()
+
+    if (profileData) {
+      profile = profileData
+      if (profileData.role) {
+        userRole = profileData.role
+      }
+    }
+  }
+
+  // توجيه المستخدمين إلى لوحات التحكم الخاصة بهم فوراً قبل أي استعلام ثقيل
+  if (userRole === "admin") {
+    return redirect("/admin")
+  }
+  if (userRole === "support" || userRole === "call_center") {
+    return redirect("/support")
+  }
+  if (userRole === "merchant" || userRole === "merchant_staff") {
+    return redirect("/dashboard")
+  }
+  if (userRole === "materials") {
+    return redirect("/materials")
+  }
+
+  const [productsResponse, cartResponse, categoriesResponse] = await Promise.all([
     supabase
       .from('products')
       .select('*')
@@ -37,28 +60,6 @@ export default async function Home() {
       : Promise.resolve({ data: null, error: null }),
     supabase.from('categories').select('id, name, icon_url')
   ])
-
-  const profile = profileResponse.data
-  if (profile) {
-    userRole = profile.role
-  }
-
-  // توجيه المستخدمين إلى لوحات التحكم الخاصة بهم ومنعهم من رؤية واجهة المتجر
-  if (userRole === "admin") {
-    return redirect("/admin")
-  }
-  if (userRole === "support" || userRole === "call_center") {
-    return redirect("/support")
-  }
-  if (userRole === "merchant") {
-    return redirect("/dashboard")
-  }
-  if (userRole === "materials") {
-    return redirect("/materials")
-  }
-  if (userRole === "merchant_staff") {
-    return redirect("/dashboard")
-  }
 
   const rawProducts = (productsResponse.data as any) || []
   if (productsResponse.error) {

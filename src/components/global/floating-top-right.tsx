@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { FloatingAppMenu } from "@/components/global/floating-app-menu"
 import { NotificationCenter } from "@/components/global/notification-center"
+import { getRoleHomeHref } from "@/features/notifications/order-routing"
 import { cn } from "@/lib/utils"
 
 // تحميل المودال الثقيل ديناميكياً (يُعرض عبر Portal — بدون إزاحة في التخطيط)
@@ -45,7 +46,7 @@ export function FloatingTopRight({
         {/* أقصى اليمين: زر جملتي + اسم المتجر مباشرة إلى يساره */}
         <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
           <Link 
-            href="/" 
+            href={getRoleHomeHref(userRole)} 
             className="flex items-center group transition-transform hover:scale-105 active:scale-95 bg-background/95 backdrop-blur-md px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full border shadow-sm"
           >
             <span className="font-black text-lg sm:text-xl tracking-tighter text-gradient">جملتي</span>
@@ -83,7 +84,7 @@ export function FloatingTopRight({
           cartCount && cartCount > 0 ? "bottom-20 sm:bottom-24" : "bottom-5 sm:bottom-6"
         )}
       >
-        <NotificationCenter />
+        <NotificationCenter userRole={userRole} />
       </div>
 
       <UserProfileModal 
