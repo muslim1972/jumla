@@ -9,7 +9,7 @@ import Link from "next/link"
 import { buttonVariants } from "@/components/ui/button"
 import { signUp } from "./actions"
 import { useState, useTransition } from "react"
-import { Loader2, MapPin, Eye, EyeOff } from "lucide-react"
+import { Loader2, MapPin, Eye, EyeOff, AlertCircle } from "lucide-react"
 
 export function RegisterClient({ message }: { message?: string }) {
   const [role, setRole] = useState("guest")
@@ -20,6 +20,7 @@ export function RegisterClient({ message }: { message?: string }) {
   const [locationError, setLocationError] = useState("")
   const [phone, setPhone] = useState("")
   const [phoneError, setPhoneError] = useState("")
+  const [errorMsg, setErrorMsg] = useState(message || "")
   const [showPassword, setShowPassword] = useState(false)
 
   const handleGetLocation = () => {
@@ -54,9 +55,21 @@ export function RegisterClient({ message }: { message?: string }) {
       return
     }
     setPhoneError("")
+    setErrorMsg("")
 
-    startTransition(() => {
-      signUp(formData)
+    startTransition(async () => {
+      try {
+        const res = await signUp(formData)
+        if (res?.error) {
+          setErrorMsg(res.error)
+        }
+      } catch (err: any) {
+        // Next.js redirect throws NEXT_REDIRECT internally; rethrow it so navigation works
+        if (err?.digest?.startsWith?.("NEXT_REDIRECT") || err?.message === "NEXT_REDIRECT") {
+          throw err
+        }
+        setErrorMsg("تعذر إتمام التسجيل حالياً. يرجى المحاولة مرة أخرى.")
+      }
     })
   }
 
@@ -71,9 +84,13 @@ export function RegisterClient({ message }: { message?: string }) {
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-4">
-            {message && (
-              <div className="p-3 bg-secondary text-secondary-foreground text-sm rounded-md text-center">
-                {message}
+            {errorMsg && (
+              <div
+                role="alert"
+                className="p-3 bg-destructive/10 border border-destructive/30 text-destructive text-sm font-bold rounded-lg flex items-center gap-2 text-right"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMsg}</span>
               </div>
             )}
             <div className="space-y-2">

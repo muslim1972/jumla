@@ -4,10 +4,10 @@ import { createClient } from "@/utils/supabase/server"
 import { redirect } from "next/navigation"
 import { normalizeIrqiPhone, phoneToEmail } from "@/utils/phone"
 
-export async function signUp(formData: FormData) {
+export async function signUp(formData: FormData): Promise<{ error?: string } | void> {
   const phone = formData.get("phone") as string
   const password = formData.get("password") as string
-  const full_name = formData.get("full_name") as string
+  const full_name = (formData.get("full_name") as string || "").trim()
   const role = formData.get("role") as string
   const latStr = formData.get("latitude") as string
   const lngStr = formData.get("longitude") as string
@@ -15,18 +15,50 @@ export async function signUp(formData: FormData) {
   const latitude = latStr ? parseFloat(latStr) : null
   const longitude = lngStr ? parseFloat(lngStr) : null
 
+  if (!full_name) {
+    return { error: "يرجى إدخال الاسم الكامل" }
+  }
+
   // التسجيل برقم الهاتف: 11 رقماً تبدأ بـ07 (لا أكثر ولا أقل)
   const normalizedPhone = normalizeIrqiPhone(phone || "")
   const fakeEmail = phoneToEmail(phone || "")
   if (!normalizedPhone || !fakeEmail) {
-    return redirect("/register?message=" + encodeURIComponent("رقم الهاتف غير صالح: يجب إدخال 11 رقماً تبدأ بـ07"))
+    return { error: "رقم الهاتف غير صالح: يجب إدخال 11 رقماً تبدأ بـ07" }
+  }
+
+  if (!password || password.length < 6) {
+    return { error: "كلمة المرور يجب أن تتكون من 6 أحرف على الأقل" }
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+  // التحقق الاستباقي من عدم تكرار رقم الهاتف في جدول profiles
+  if (supabaseUrl && supabaseServiceKey) {
+    try {
+      const { createClient: createAdminClient } = await import("@supabase/supabase-js")
+      const adminClient = createAdminClient(supabaseUrl, supabaseServiceKey, {
+        auth: { autoRefreshToken: false, persistSession: false }
+      })
+      const { data: existingProfile } = await adminClient
+        .from("profiles")
+        .select("id")
+        .eq("phone", normalizedPhone)
+        .maybeSingle()
+
+      if (existingProfile) {
+        return { error: "رقم الهاتف هذا مسجل مسبقاً في النظام، يرجى تسجيل الدخول أو استخدام رقم آخر." }
+      }
+    } catch (checkErr) {
+      console.error("Pre-signup phone check error:", checkErr)
+    }
   }
 
   const supabase = await createClient()
 
   // داخلياً يُسجَّل الحساب بالبريد الزائف المشتق من الرقم، والرقم الحقيقي يُحفظ في البيانات الوصفية
   // لينقله Trigger قاعدة البيانات إلى profiles.phone
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email: fakeEmail,
     password,
     options: {
@@ -41,16 +73,23 @@ export async function signUp(formData: FormData) {
   })
 
   if (error) {
-    if (error.message.includes("already registered") || error.message.includes("already exists")) {
-      return redirect("/register?message=" + encodeURIComponent("هذا الرقم مسجل مسبقاً، جرّب تسجيل الدخول"))
+    const msg = error.message.toLowerCase()
+    if (msg.includes("already registered") || msg.includes("already exists") || msg.includes("user_already_exists")) {
+      return { error: "رقم الهاتف هذا مسجل مسبقاً في النظام، يرجى تسجيل الدخول أو استخدام رقم آخر." }
     }
-    return redirect("/register?message=" + encodeURIComponent("حدث خطأ أثناء إنشاء الحساب: " + error.message))
+    if (msg.includes("password")) {
+      return { error: "كلمة المرور ضعيفة أو غير صالحة: يجب أن تكون 6 أحرف على الأقل." }
+    }
+    return { error: "حدث خطأ أثناء إنشاء الحساب: " + error.message }
+  }
+
+  // في Supabase: عند تكرار البريد مع تفعيل حماية التعداد، يرجع user بدون identities
+  if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    return { error: "رقم الهاتف هذا مسجل مسبقاً في النظام، يرجى تسجيل الدخول أو استخدام رقم آخر." }
   }
 
   // إرسال إشعار فوري لجميع مدراء النظام بالطلب الجديد
   try {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
     if (supabaseUrl && supabaseServiceKey) {
       const { createClient: createAdminClient } = await import("@supabase/supabase-js")
       const adminClient = createAdminClient(supabaseUrl, supabaseServiceKey)

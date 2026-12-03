@@ -129,12 +129,13 @@ export function TopAnnouncementBar({ initialBanners }: { initialBanners: TopBann
 
   return (
     <>
-      {/* Creative Hero Billboard Banner */}
+      {/* Creative Hero Billboard Banner - Sticky Top */}
       <div 
         onClick={handleBannerClick}
-        className="w-full max-w-4xl mx-auto px-3 sm:px-4 cursor-pointer z-40 py-2 bg-background/90 sm:backdrop-blur-md mt-14 sm:mt-16"
+        className="sticky top-0 z-40 w-full bg-background/95 backdrop-blur-md pt-12 sm:pt-14 pb-1.5 px-3 sm:px-4 cursor-pointer"
       >
-        <div className="relative overflow-hidden rounded-3xl h-36 sm:h-44 border border-border/40 shadow-premium bg-card/60 backdrop-blur-sm group flex items-center justify-center transition-all duration-300 hover:border-primary/30">
+        <div className="max-w-4xl mx-auto">
+        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl h-32 sm:h-40 border border-border/40 shadow-premium bg-card/60 backdrop-blur-sm group flex items-center justify-center transition-all duration-300 hover:border-primary/30">
           {/* Creative ambient glows */}
           <div className="absolute top-0 left-1/4 w-32 h-32 bg-primary/10 rounded-full blur-3xl group-hover:bg-primary/15 transition-all duration-700 pointer-events-none" />
           <div className="absolute bottom-0 right-1/4 w-32 h-32 bg-brand-orange/5 rounded-full blur-3xl group-hover:bg-brand-orange/10 transition-all duration-700 pointer-events-none" />
@@ -151,7 +152,7 @@ export function TopAnnouncementBar({ initialBanners }: { initialBanners: TopBann
               {activeItems.map((item: any) => (
                 <div 
                   key={item.id} 
-                  className="w-full shrink-0 h-36 sm:h-44 flex flex-col items-center justify-center px-6 sm:px-16 text-center select-none space-y-2 sm:space-y-3"
+                  className="w-full shrink-0 h-32 sm:h-40 flex flex-col items-center justify-center px-6 sm:px-16 text-center select-none space-y-1.5 sm:space-y-2.5"
                 >
                   {/* Badge */}
                   <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-brand-orange/10 text-brand-orange border border-brand-orange/20 px-3 py-1 rounded-full flex items-center gap-1">
@@ -190,6 +191,7 @@ export function TopAnnouncementBar({ initialBanners }: { initialBanners: TopBann
               ))}
             </div>
           </div>
+        </div>
         </div>
       </div>
 

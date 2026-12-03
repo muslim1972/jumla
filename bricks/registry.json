@@ -72,6 +72,7 @@
       "description": "تسجيل الدخول، إنشاء الحساب، انتظار الموافقة، التحقق من الصلاحيات وأدوار الموظفين",
       "files": [
         "src/app/(auth)/actions.ts",
+        "src/app/(auth)/awaiting-approval/awaiting-approval-client.tsx",
         "src/app/(auth)/awaiting-approval/page.tsx",
         "src/app/(auth)/layout.tsx",
         "src/app/(auth)/loading.tsx",
