@@ -21,6 +21,8 @@ interface Props {
   canAssign: boolean
   canConfirmAsManager: boolean
   canPick: boolean
+  /** هل يحق لهذا المستخدم تسليم الشحنة للسائق (عامل التجهيز أو التاجر المدير، وليس موظف المخازن وحده) */
+  canDispatch?: boolean
 }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
@@ -33,7 +35,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   cancelled: { label: "ملغاة", cls: "bg-red-500/10 text-red-600 dark:text-red-400" },
 }
 
-export function PickingDialog({ orderId, invoiceNumber, storeName, currentUserId, open, onOpenChange, pickers, canManage, canAssign, canConfirmAsManager, canPick }: Props) {
+export function PickingDialog({ orderId, invoiceNumber, storeName, currentUserId, open, onOpenChange, pickers, canManage, canAssign, canConfirmAsManager, canPick, canDispatch = true }: Props) {
   // يُعاد تركيبه بالكامل لكل أمر بيع (key في الأب) — التحميل حالة أولية لا أثر للـ effect
   const [list, setList] = useState<PickingList | null>(null)
   const [loading, setLoading] = useState(true)
@@ -85,6 +87,10 @@ export function PickingDialog({ orderId, invoiceNumber, storeName, currentUserId
 
   const doConfirmPick = () => {
     if (!list) return
+    if (!canDispatch && pickers.length > 0 && !list.picker_id) {
+      setError("يرجى اختيار وتعيين عامل التجهيز أولاً لتنتقل القائمة إلى حسابه.")
+      return
+    }
     setError("")
     startTransition(async () => {
       const confirmations = (list.items || []).map(it => ({
@@ -94,7 +100,10 @@ export function PickingDialog({ orderId, invoiceNumber, storeName, currentUserId
       }))
       const res = await confirmPicking(list.id, confirmations)
       if (res?.error) setError(res.error)
-      else {
+      else if (!canDispatch) {
+        // انتهى دور موظف المخازن وانتقلت القائمة إلى عامل التجهيز المعيّن
+        onOpenChange(false)
+      } else {
         setList(prev => prev ? { ...prev, status: "picked", picked_at: new Date().toISOString() } : prev)
       }
     })
@@ -127,7 +136,10 @@ export function PickingDialog({ orderId, invoiceNumber, storeName, currentUserId
     startTransition(async () => {
       const res = await dispatchPickingOrder(list.id, cleanDriver, cleanPlate)
       if (res?.error) setError(res.error)
-      else {
+      else if (!canManage) {
+        // انتهى دور عامل التجهيز وانطلقت الشحنة مع السائق
+        onOpenChange(false)
+      } else {
         setList(prev => prev ? {
           ...prev,
           status: "dispatched" as any,
@@ -343,8 +355,8 @@ th,td{padding:8px 10px}.foot{margin-top:18px;font-size:11px;color:#888;text-alig
                   <XCircle className="w-3.5 h-3.5 ml-1" /> إلغاء القائمة
                 </Button>
               )}
-              {/* بطاقة تسليم الشحنة للسائق وانطلاقها */}
-              {(list.status === "picked" || (list.status as string) === "staged") && (
+              {/* بطاقة تسليم الشحنة للسائق وانطلاقها — حصراً لعامل التجهيز أو صاحب المتجر */}
+              {(list.status === "picked" || (list.status as string) === "staged") && canDispatch && (
                 <div className="w-full p-3 rounded-xl border border-blue-500/30 bg-blue-500/5 space-y-2.5 mt-2">
                   <div className="flex items-center gap-2 font-bold text-xs text-blue-900 dark:text-blue-300">
                     <Truck className="w-4 h-4 text-blue-600" />
@@ -375,6 +387,13 @@ th,td{padding:8px 10px}.foot{margin-top:18px;font-size:11px;color:#888;text-alig
                       {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><Truck className="w-3.5 h-3.5 ml-1" /> تسليم للسائق وانطلاق الشحنة</>}
                     </Button>
                   </div>
+                </div>
+              )}
+
+              {(list.status === "picked" || (list.status as string) === "staged") && !canDispatch && (
+                <div className="w-full p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-2 mt-2">
+                  <Handshake className="w-4 h-4 shrink-0" />
+                  <span>تم تأكيد الجمع وتسليم القائمة إلى عامل التجهيز ({list.picker_name || "المعيّن"}) لمطابقتها وتسليمها للسائق.</span>
                 </div>
               )}
 

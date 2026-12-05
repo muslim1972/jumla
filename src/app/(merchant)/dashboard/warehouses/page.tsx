@@ -73,7 +73,7 @@ export default async function WarehousesPage({
       .from("picking_lists")
       .select("id, order_id, status, picker_name, issued_at, picked_at, orders(invoice_number, store_name)")
       .eq("merchant_id", ctx.merchantId)
-      .in("status", ["issued", "picked"])
+      .in("status", isWarehouseOnly ? ["issued"] : ["issued", "picked"])
       .order("created_at", { ascending: false })
       .limit(20),
     supabase

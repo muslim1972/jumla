@@ -291,6 +291,7 @@ export function WarehouseHub(props: Props) {
             canAssign={true}
             canConfirmAsManager={true}
             canPick={true}
+            canDispatch={false}
           />
         </div>
       ) : (

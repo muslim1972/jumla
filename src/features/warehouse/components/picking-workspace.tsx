@@ -115,6 +115,7 @@ export function PickingWorkspace({ initialLists, currentUserId, initialOrderId, 
         canAssign={false}
         canConfirmAsManager={false}
         canPick
+        canDispatch={true}
       />
     </div>
   )
