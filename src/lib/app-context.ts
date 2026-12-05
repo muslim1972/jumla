@@ -13,28 +13,40 @@ export const getCurrentUser = cache(async () => {
   return user
 })
 
-/** الملف الشخصي للمستخدم الحالي: الدور والاسم الكامل */
-export const getCurrentProfile = cache(async (): Promise<{ role: string | null; fullName: string | null }> => {
+/** الملف الشخصي الكامل للمستخدم الحالي — يُجلب مرة واحدة فقط لكل طلب عبر React.cache ويُعاد استخدامه في RootLayout وgetActorContext */
+export const getFullCurrentProfile = cache(async () => {
   const user = await getCurrentUser()
-  if (!user) return { role: null, fullName: null }
+  if (!user) return null
 
   const supabase = await createClient()
-  const profileResponse = await supabase
+  const { data } = await supabase
     .from('profiles')
-    .select('role, full_name')
+    .select('role, full_name, parent_merchant_id, permissions, is_active, warehouse_enabled')
     .eq('id', user.id)
     .single()
 
+  return data ?? null
+})
+
+/** الملف الشخصي للمستخدم الحالي: الدور والاسم الكامل */
+export const getCurrentProfile = cache(async (): Promise<{ role: string | null; fullName: string | null }> => {
+  const profile = await getFullCurrentProfile()
   return {
-    role: profileResponse.data?.role || null,
-    fullName: profileResponse.data?.full_name || null,
+    role: profile?.role || null,
+    fullName: profile?.full_name || null,
   }
 })
 
-/** عدد عناصر السلة للمستخدم الحالي */
+/** عدد عناصر السلة للمستخدم الحالي — يُتخطى للأدوار الإدارية والتجارية لتسريع التحميل */
 export const getCartCount = cache(async (): Promise<number> => {
   const user = await getCurrentUser()
   if (!user) return 0
+
+  const profile = await getFullCurrentProfile()
+  const role = profile?.role
+  if (role && ['merchant', 'merchant_staff', 'admin', 'support', 'call_center', 'materials', 'delivery'].includes(role)) {
+    return 0
+  }
 
   const supabase = await createClient()
   const { count } = await supabase

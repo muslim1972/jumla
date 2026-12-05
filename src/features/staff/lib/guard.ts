@@ -1,6 +1,7 @@
 import "server-only"
 import { cache } from "react"
 import { createClient } from "@/utils/supabase/server"
+import { getCurrentUser, getFullCurrentProfile } from "@/lib/app-context"
 import type { StaffPermission } from "@/features/warehouse/lib/types"
 
 /**
@@ -29,16 +30,10 @@ export function resolveStaffHome(permissions: StaffPermission[]): string {
 }
 
 export const getActorContext = cache(async (): Promise<ActorContext | null> => {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) return null
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role, full_name, parent_merchant_id, permissions, is_active, warehouse_enabled")
-    .eq("id", user.id)
-    .single()
-
+  const profile = await getFullCurrentProfile()
   if (!profile) return null
 
   if (profile.role === "merchant") {
@@ -56,6 +51,7 @@ export const getActorContext = cache(async (): Promise<ActorContext | null> => {
   if (profile.role === "merchant_staff") {
     // الموظف المعطّل أو غير المرتبط بتاجر: لا سياق له
     if (!profile.is_active || !profile.parent_merchant_id) return null
+    const supabase = await createClient()
     const { data: parent } = await supabase
       .from("profiles")
       .select("warehouse_enabled")

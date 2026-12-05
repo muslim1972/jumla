@@ -27,6 +27,7 @@ import {
   getTopBanners,
 } from "@/lib/app-context";
 import { ScrollToTop } from "@/components/global/scroll-to-top";
+import { SwCleanup } from "@/components/global/sw-cleanup";
 
 export default async function RootLayout({
   children,
@@ -63,6 +64,7 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <ScrollToTop />
+          <SwCleanup />
           <FloatingMenuProvider>
             <FloatingTopRight 
               userRole={role} 

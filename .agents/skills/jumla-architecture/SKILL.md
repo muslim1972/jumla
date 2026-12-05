@@ -572,3 +572,14 @@ npm run build
 - **التنفيذ المعماري:**
   1. إضافة خاصية `canDispatch` في `PickingDialog`: تكون `false` لموظف المخازن (`isWarehouseOnly`) و`true` لعامل التجهيز (`PickingWorkspace`) وللتاجر المدير.
   2. إلزام موظف المخازن بتعيين عامل التجهيز قبل تأكيد الجمع (إذا وُجد عمال تجهيز)، وإغلاق النافذة تلقائياً عند نجاح التأكيد لتختفي القائمة من شاشته (`status = 'issued'` فقط في `warehouses/page.tsx`) وتظهر فوراً في شاشة عامل التجهيز (`/dashboard/picking`) مع بطاقة تسليم السائق.
+
+### [2026-12-06] DEC-53: القضاء الجذري على شاشة `This page couldn't load` وتسريع الانتقال ونهوض الواجهات
+- **الدافع:** استمرار ظهور شاشة خطأ المتصفح `This page couldn't load` بشكل متقطع عند الانتقال أو تسجيل الدخول أو فتح PWA، مع بطء عام في الانتقال بين الواجهات.
+- **السبب الجذري (اللجنة الخماسية — أرشيبالد، غريغوريك، روبنسون):**
+  1. تعارض `@serwist/next` (`sw.js` مع `navigationPreload: true` و`defaultCache`) مع Next.js 16 Turbopack وعمليات `307 Redirect` للمصادقة والأدوار، مما يُسقط طلبات الـ Navigation بـ `ERR_FAILED`.
+  2. إغراق `proxy.ts` (`middleware.ts`) لخادم Supabase باستعلامي `getUser` + `profiles` لكل طلب `next-router-prefetch` خلفي، وتكرار استعلامات `getUser` و`profiles` و`cart_items` بين `RootLayout` و`getActorContext()`.
+- **التنفيذ المعماري:**
+  1. إزالة تغليف `withSerwist` من `next.config.ts` وإضافة `SwCleanup` في `RootLayout` لإلغاء تسجيل أي `sw.js` قديم عالق تلقائياً دون المساس بـ `OneSignalSDKWorker.js`.
+  2. إضافة `src/app/global-error.tsx` لالتقاط أي خطأ في `RootLayout`.
+  3. تخطي استعلامات Supabase في `middleware.ts` لطلبات الـ Prefetch الخلفية وتغليف الفحص بـ `try/catch` آمن.
+  4. توحيد قراءة المستخدم والبروفايل الكامل في `getFullCurrentProfile` (عبر `React.cache`) ومشاركتها مع `getActorContext()`، وإيقاف `getCartCount()` للأدوار التجارية والإدارية.
