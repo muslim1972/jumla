@@ -95,25 +95,16 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
 
   const loadOrders = async () => {
     setIsLoading(true)
-    const supabase = createClient()
-
-    const { data: fetchedOrders, error } = await supabase
-      .from("orders")
-      .select(`
-        id, store_name, address, phone, total_rounded, subtotal, delivery_fee,
-        invoice_number, status, cancel_requested, pending_edits, created_at, delivery_worker_name,
-        dispatched_driver_name, dispatched_vehicle_plate, dispatched_at,
-        is_credit, amount_paid, delivered_at,
-        items:order_items(id, product_name, product_price, quantity, unit_type)
-      `)
-      .eq("merchant_id", merchantId)
-      .in("status", ["pending", "preparing", "approved", "delivered", "dispatched"])
-      .order("created_at", { ascending: false })
-
-    if (fetchedOrders) setOrders(fetchedOrders)
-    if (error) setErrorMsg(error.message)
-    setHasResolvedOrders(true)
-    setIsLoading(false)
+    try {
+      const result = await getMerchantOrders()
+      if (result.orders) setOrders(result.orders)
+      if (result.error) setErrorMsg(result.error)
+    } catch (err: any) {
+      setErrorMsg(err?.message || "تعذر تحديث قائمة الطلبات")
+    } finally {
+      setHasResolvedOrders(true)
+      setIsLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -163,17 +154,27 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
   }, [hasResolvedOrders, orders, requestedInvoiceNumber, requestedOrderId, router])
 
   const handleApprove = async (orderId: string) => {
+    setErrorMsg("")
     setProcessingId(orderId)
-    const result = await approveOrder(orderId)
-    if (result.success) {
-      const newStatus = result.preparing ? "preparing" : "approved"
-      const updatedOrder = { ...orders.find(o => o.id === orderId), status: newStatus };
-      setOrders(orders.map(o => o.id === orderId ? updatedOrder : o))
-      if (selectedOrder?.id === orderId) setSelectedOrder(updatedOrder)
-    } else if (result.error) {
-      setErrorMsg(result.error)
+    try {
+      const result = await approveOrder(orderId)
+      if (result.success) {
+        const newStatus = result.preparing ? "preparing" : "approved"
+        const updatedOrder = { ...orders.find(o => o.id === orderId), status: newStatus };
+        setOrders(orders.map(o => o.id === orderId ? updatedOrder : o))
+        if (isSalesOnly) {
+          setSelectedOrder(null)
+        } else if (selectedOrder?.id === orderId) {
+          setSelectedOrder(updatedOrder)
+        }
+      } else if (result.error) {
+        setErrorMsg(result.error)
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "حدث خطأ غير متوقع أثناء إرسال القائمة للمخزن")
+    } finally {
+      setProcessingId(null)
     }
-    setProcessingId(null)
   }
 
   const handleProposeEdits = async (orderId: string, edits: { item_id: string, new_quantity: number }[]) => {
@@ -431,8 +432,9 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
         key={selectedOrder?.id ?? "none"}
         order={selectedOrder}
         open={!!selectedOrder}
-        onOpenChange={(isOpen: boolean) => !isOpen && setSelectedOrder(null)}
+        onOpenChange={(isOpen: boolean) => { if (!isOpen) { setSelectedOrder(null); setErrorMsg("") } }}
         isProcessing={processingId === selectedOrder?.id}
+        actionError={errorMsg}
         warehouseEnabled={warehouseEnabled}
         canReceiveMoney={canReceiveMoney}
         onApprove={() => selectedOrder && handleApprove(selectedOrder.id)}
@@ -563,7 +565,7 @@ function OrderCard({ order, isApproved, isDelivered, isCancellation, isPreparing
   )
 }
 
-function OrderDialog({ order, open, onOpenChange, isProcessing, warehouseEnabled, canReceiveMoney, onApprove, onReject, onProposeEdits, onReceiveAmount, onApproveDeletion, onOpenPicking }: any) {
+function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, warehouseEnabled, canReceiveMoney, onApprove, onReject, onProposeEdits, onReceiveAmount, onApproveDeletion, onOpenPicking }: any) {
   // الكميات المتوفرة التي يدخلها التاجر لكل مادة — تُهيأ من الكميات المطلوبة عند فتح كل قائمة
   // (يُعاد تركيب الحوار بكل طلب عبر key في الأب فتكفي التهيئة الأولية)
   const [availableQty, setAvailableQty] = useState<Record<string, string>>(() => {
@@ -663,6 +665,12 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, warehouseEnabled
           </DialogHeader>
 
           <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 text-right max-h-[75vh] overflow-y-auto custom-scrollbar">
+             {actionError && (
+               <div role="alert" className="p-3 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2">
+                 <XCircle className="w-4 h-4 shrink-0" />
+                 <span>{actionError}</span>
+               </div>
+             )}
              {/* تفاصيل المشتري */}
              <div className="grid grid-cols-2 gap-3 sm:gap-4 text-xs sm:text-sm">
                 <div className="flex items-center gap-1.5 sm:gap-2 text-muted-foreground bg-muted/20 p-2 sm:p-2.5 rounded-lg border border-border/50">

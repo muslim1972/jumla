@@ -15,14 +15,14 @@ async function actingMerchantId() {
 
 // 1. جلب الطلبات الواردة (pending) و (preparing) و (approved) و (delivered) للتاجر
 export async function getMerchantOrders() {
-  const supabase = await createClient()
-
   const ctx = await actingMerchantId()
   if (!ctx) {
     return { error: "يجب تسجيل الدخول" }
   }
 
-  const { data: orders, error } = await supabase
+  // استخدام supabaseAdmin مقيّداً بـ ctx.merchantId بعد التحقق من الجلسة والصلاحية
+  // لضمان قراءة order_items لموظفي التاجر (sales/warehouse) دون تعارض مع سياسة order_items_select
+  const { data: orders, error } = await supabaseAdmin
     .from("orders")
     .select(`
       id,

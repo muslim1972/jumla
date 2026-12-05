@@ -1,6 +1,7 @@
 "use server"
 
 import { createClient } from "@/utils/supabase/server"
+import { supabaseAdmin } from "@/utils/supabase/admin"
 import { revalidatePath } from "next/cache"
 import { getActorContext, hasPermission, type ActorContext } from "@/features/staff/lib/guard"
 import type { AssignedPickingSummary } from "@/features/warehouse/lib/types"
@@ -55,8 +56,8 @@ export async function sendOrderToWarehouse(orderId: string) {
   if (order.status !== "pending") return { error: "الطلب لم يعد قيد الانتظار" }
   if (order.pending_edits) return { error: "لا يمكن التجهيز قبل موافقة المشتري على التعديلات المقترحة." }
 
-  // عناصر الطلب → بنود القائمة
-  const { data: orderItems, error: itemsError } = await supabase
+  // عناصر الطلب → بنود القائمة (عبر supabaseAdmin بعد التحقق الصارم من ملكية الطلب للتاجر الأم)
+  const { data: orderItems, error: itemsError } = await supabaseAdmin
     .from("order_items")
     .select("id, product_id, product_name, quantity, unit_type")
     .eq("order_id", orderId)
@@ -135,7 +136,7 @@ export async function sendOrderToWarehouse(orderId: string) {
   if (statusError) return { error: statusError.message }
 
   // إعلام المشتري بأن طلبه قيد التجهيز فعلياً
-  await supabase.from("notifications").insert({
+  await supabaseAdmin.from("notifications").insert({
     user_id: order.user_id,
     title: "طلبك قيد التجهيز",
     message: `بدأ تجهيز فاتورتك رقم #${order.invoice_number} في مخازن التاجر.\n[order_id:${order.id}]`,
