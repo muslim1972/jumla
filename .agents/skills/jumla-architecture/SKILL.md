@@ -559,3 +559,9 @@ npm run build
   1. **تسريع الأداء (`src/lib/app-context.ts`):** تغليف `getAppSettings` و`getPromoBanners` و`getTopBanners` بـ `unstable_cache` (revalidate: 120s) لتخفيض رحلات الشبكة في كل انتقال.
   2. **موظف المبيعات (`merchant-tabs.tsx` و`warehouses/page.tsx`):** إضافة تبويبة «المواد والأسعار» (`/dashboard/warehouses`) ليرى المؤشرات وجدول المواد والأعداد وإضافة المواد وتعديل الأسعار وحدود التنبيه، وإخفاء قوائم التجهيز النشطة عنه.
   3. **موظف المخازن (`warehouse-hub.tsx` و`warehouses/page.tsx`):** تخطّي جلب `warehouse_items` و`master_products` و`warehouse_movements` لموظف المخازن، وإخفاء بطاقات KPI المالية وجدول المواد عنه، وحصر شاشته في «قوائم التجهيز الواردة من المبيعات» ببطاقات تفتح `PickingDialog` مباشرةً لتعيين العامل ومتابعة الجمع.
+
+### [2026-12-05] DEC-51: مسار توافقي آمن لدوال التجهيز وتعريب كافة رسائل الأخطاء التقنية
+- **الدافع:** ظهور أخطاء إنجليزية (`Could not find the function ... in the schema cache`) عند تأكيد الجمع أو تعيين العامل أو فتح شاشة عامل التجهيز بسبب عدم تطبيق ترحيل SQL 10 على السحابة بعد.
+- **التنفيذ المعماري:**
+  1. تطوير `src/features/warehouse/lib/error-messages.ts` بإضافة `isMissingRpcError` و`translateWarehouseError` لتحويل أي رسالة خطأ تقنية أو إنجليزية إلى رسالة عربية واضحة للمستخدم.
+  2. إضافة مسار توافقي آمن عبر `supabaseAdmin` (مع التحقق الصارم من الصلاحيات وملكية `merchant_id`) في `assignPicker` و`confirmPicking` و`getAssignedPickingLists` و`getPickingListByOrder` داخل `src/features/warehouse/picking/actions.ts` ليعمل التدفق بالكامل بسلاسة حتى قبل تشغيل ترحيلات SQL.

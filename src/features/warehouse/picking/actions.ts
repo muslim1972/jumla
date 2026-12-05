@@ -4,6 +4,7 @@ import { createClient } from "@/utils/supabase/server"
 import { supabaseAdmin } from "@/utils/supabase/admin"
 import { revalidatePath } from "next/cache"
 import { getActorContext, hasPermission, type ActorContext } from "@/features/staff/lib/guard"
+import { isMissingRpcError, translateWarehouseError } from "@/features/warehouse/lib/error-messages"
 import type { AssignedPickingSummary } from "@/features/warehouse/lib/types"
 
 // ============================================================================
@@ -14,6 +15,7 @@ import type { AssignedPickingSummary } from "@/features/warehouse/lib/types"
 function refresh() {
   revalidatePath("/dashboard/orders")
   revalidatePath("/dashboard/warehouses")
+  revalidatePath("/dashboard/picking")
 }
 
 /** هل يملك الفاعل تصريح إدارة التجهيز؟ (التاجر أو موظف بصلاحية warehouse أو sales) */
@@ -89,12 +91,12 @@ export async function sendOrderToWarehouse(orderId: string) {
         handed_over_name: null,
       })
       .eq("id", existingList.id)
-    if (resetError) return { error: resetError.message }
+    if (resetError) return { error: translateWarehouseError(resetError.message) }
     listId = existingList.id
 
     const { error: delItemsError } = await supabase
       .from("picking_list_items").delete().eq("picking_list_id", listId)
-    if (delItemsError) return { error: delItemsError.message }
+    if (delItemsError) return { error: translateWarehouseError(delItemsError.message) }
   } else {
     const { data: list, error: listError } = await supabase
       .from("picking_lists")
@@ -109,7 +111,7 @@ export async function sendOrderToWarehouse(orderId: string) {
       })
       .select("id")
       .single()
-    if (listError || !list) return { error: listError?.message || "تعذر إنشاء القائمة" }
+    if (listError || !list) return { error: translateWarehouseError(listError?.message, "تعذر إنشاء القائمة") }
     listId = list.id
   }
 
@@ -125,7 +127,7 @@ export async function sendOrderToWarehouse(orderId: string) {
       shortage_quantity: 0,
     }))
   )
-  if (itemsInsertError) return { error: itemsInsertError.message }
+  if (itemsInsertError) return { error: translateWarehouseError(itemsInsertError.message) }
 
   // الطلب يصبح «قيد التجهيز» — لا يظهر للمندوب بعد الآن حتى اكتمال الجمع
   const { error: statusError } = await supabase
@@ -133,7 +135,7 @@ export async function sendOrderToWarehouse(orderId: string) {
     .update({ status: "preparing" })
     .eq("id", orderId)
     .eq("status", "pending")
-  if (statusError) return { error: statusError.message }
+  if (statusError) return { error: translateWarehouseError(statusError.message) }
 
   // إعلام المشتري بأن طلبه قيد التجهيز فعلياً
   await supabaseAdmin.from("notifications").insert({
@@ -157,26 +159,80 @@ export async function assignPicker(listId: string, pickerStaffId: string) {
     p_list_id: listId,
     p_picker_staff_id: pickerStaffId,
   })
-  if (error) return { error: error.message }
 
-  if (
-    typeof data !== "object" ||
-    data === null ||
-    !("order_id" in data) ||
-    typeof data.order_id !== "string" ||
-    !("invoice_number" in data) ||
-    (data.invoice_number !== null && typeof data.invoice_number !== "number")
-  ) {
-    return { error: "تم تحديث التعيين، لكن تعذر التحقق من بيانات إشعار العامل." }
+  let orderId: string | null = null
+  let invoiceNum: number | null = null
+
+  if (!error) {
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("order_id" in data) ||
+      typeof data.order_id !== "string" ||
+      !("invoice_number" in data) ||
+      (data.invoice_number !== null && typeof data.invoice_number !== "number")
+    ) {
+      return { error: "تم تحديث التعيين، لكن تعذر التحقق من بيانات إشعار العامل." }
+    }
+    orderId = data.order_id
+    invoiceNum = data.invoice_number
+  } else if (isMissingRpcError(error)) {
+    // مسار توافقي آمن في حال لم تُطبّق دالة assign_picking_worker على السحابة بعد
+    const { data: list } = await supabaseAdmin
+      .from("picking_lists")
+      .select("id, merchant_id, order_id, status")
+      .eq("id", listId)
+      .maybeSingle()
+
+    if (!list || list.merchant_id !== ctx.merchantId) {
+      return { error: "قائمة التجهيز غير موجودة" }
+    }
+    if (["dispatched", "handed_over", "completed", "cancelled"].includes(list.status)) {
+      return { error: "لا يمكن تعيين عامل لقائمة منتهية أو منطلقة" }
+    }
+
+    const { data: picker } = await supabaseAdmin
+      .from("profiles")
+      .select("id, full_name, role, is_active, parent_merchant_id, permissions")
+      .eq("id", pickerStaffId)
+      .maybeSingle()
+
+    if (
+      !picker ||
+      picker.role !== "merchant_staff" ||
+      !picker.is_active ||
+      picker.parent_merchant_id !== ctx.merchantId ||
+      !(picker.permissions as string[] | null)?.includes("picking")
+    ) {
+      return { error: "عامل التجهيز يجب أن يكون موظفاً نشطاً بصلاحية التجهيز" }
+    }
+
+    const { data: orderRow } = await supabaseAdmin
+      .from("orders")
+      .select("invoice_number")
+      .eq("id", list.order_id)
+      .eq("merchant_id", ctx.merchantId)
+      .maybeSingle()
+
+    const { error: updErr } = await supabaseAdmin
+      .from("picking_lists")
+      .update({ picker_id: picker.id, picker_name: picker.full_name })
+      .eq("id", list.id)
+
+    if (updErr) return { error: translateWarehouseError(updErr.message) }
+    orderId = list.order_id
+    invoiceNum = orderRow?.invoice_number ?? null
+  } else {
+    return { error: translateWarehouseError(error.message) }
   }
 
-  const invoiceNumber = data.invoice_number == null
+  const invoiceNumber = invoiceNum == null
     ? "—"
-    : String(data.invoice_number).padStart(5, "0")
-  const { error: notificationError } = await supabase.from("notifications").insert({
+    : String(invoiceNum).padStart(5, "0")
+  const { error: notificationError } = await supabaseAdmin.from("notifications").insert({
     user_id: pickerStaffId,
     title: "تم تعيينك لجمع قائمة تجهيز",
-    message: `تم تعيينك لجمع القائمة رقم #${invoiceNumber}. افتح الإشعار لمراجعة المواد وتأكيد الجمع.\n[order_id:${data.order_id}]`,
+    message: `تم تعيينك لجمع القائمة رقم #${invoiceNumber}. افتح الإشعار لمراجعة المواد وتأكيد الجمع.\n[order_id:${orderId}]`,
   })
 
   refresh()
@@ -184,7 +240,7 @@ export async function assignPicker(listId: string, pickerStaffId: string) {
     console.error("Picker assignment notification error:", notificationError.message)
     return {
       success: true,
-      warning: "تم تعيين العامل، لكن تعذر تسجيل إشعاره داخل التطبيق. أعد محاولة الإشعار أو أبلغه مباشرة.",
+      warning: "تم تعيين العامل، لكن تعذر تسجيل إشعاره داخل التطبيق. أبلغه مباشرة.",
     }
   }
   return { success: true }
@@ -210,20 +266,139 @@ export async function confirmPicking(listId: string, confirmations: PickConfirma
     p_list_id: listId,
     p_confirmations: confirmations,
   })
-  if (error) return { error: error.message }
-  if (
-    typeof data !== "object" ||
-    data === null ||
-    !("success" in data) ||
-    data.success !== true ||
-    !("shortages" in data) ||
-    typeof data.shortages !== "number"
-  ) {
-    return { error: "تعذر التحقق من نتيجة تأكيد الجمع" }
+
+  if (!error) {
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("success" in data) ||
+      data.success !== true ||
+      !("shortages" in data) ||
+      typeof data.shortages !== "number"
+    ) {
+      return { error: "تعذر التحقق من نتيجة تأكيد الجمع" }
+    }
+
+    refresh()
+    return { success: true, shortages: data.shortages }
   }
 
+  if (!isMissingRpcError(error)) {
+    return { error: translateWarehouseError(error.message) }
+  }
+
+  // مسار توافقي آمن في حال لم تُطبّق دالة confirm_picking_atomic على السحابة بعد
+  const { data: list } = await supabaseAdmin
+    .from("picking_lists")
+    .select("id, merchant_id, warehouse_id, status, picker_id, picker_name")
+    .eq("id", listId)
+    .maybeSingle()
+
+  if (!list || list.merchant_id !== ctx.merchantId) {
+    return { error: "القائمة غير موجودة" }
+  }
+
+  const canConfirm =
+    !ctx.isStaff ||
+    hasPermission(ctx, "warehouse") ||
+    (hasPermission(ctx, "picking") && list.picker_id === ctx.userId)
+
+  if (!canConfirm) {
+    return { error: "الجمع محصور بعامل التجهيز المعيّن أو موظف المخازن" }
+  }
+
+  if (list.status !== "issued") {
+    return { error: "القائمة ليست في مرحلة الجمع" }
+  }
+
+  const { data: listItems, error: itemsErr } = await supabaseAdmin
+    .from("picking_list_items")
+    .select("id, product_id, unit_type, ordered_quantity")
+    .eq("picking_list_id", list.id)
+
+  if (itemsErr || !listItems || listItems.length === 0) {
+    return { error: "تعذر جلب بنود القائمة" }
+  }
+
+  const itemsById = new Map(listItems.map(it => [it.id, it]))
+  let shortageCount = 0
+
+  for (const c of confirmations) {
+    const it = itemsById.get(c.item_id)
+    if (!it) return { error: "تتضمن البيانات بنداً لا يتبع هذه القائمة" }
+
+    const confirmed = Math.max(0, Math.min(it.ordered_quantity, Math.trunc(c.confirmed_quantity)))
+    const shortage = it.ordered_quantity - confirmed
+    const reason = shortage > 0 ? ((c.shortage_reason || "").trim() || "غير محدد") : null
+
+    const { error: updItemErr } = await supabaseAdmin
+      .from("picking_list_items")
+      .update({
+        confirmed_quantity: confirmed,
+        shortage_quantity: shortage,
+        shortage_reason: reason,
+      })
+      .eq("id", it.id)
+
+    if (updItemErr) return { error: translateWarehouseError(updItemErr.message) }
+
+    if (shortage > 0) {
+      shortageCount += 1
+      if (it.product_id && list.warehouse_id) {
+        const { data: prod } = await supabaseAdmin
+          .from("products")
+          .select("units")
+          .eq("id", it.product_id)
+          .eq("merchant_id", ctx.merchantId)
+          .maybeSingle()
+
+        const units = (prod?.units as Array<{ type?: string; multiplier_to_base?: number }> | null) ?? []
+        const mult = units.find(u => u.type === it.unit_type)?.multiplier_to_base ?? 1
+        const baseQty = Math.ceil(shortage * (mult > 0 ? mult : 1))
+
+        if (baseQty > 0) {
+          const { data: whItem } = await supabaseAdmin
+            .from("warehouse_items")
+            .select("id, quantity")
+            .eq("merchant_id", ctx.merchantId)
+            .eq("warehouse_id", list.warehouse_id)
+            .eq("product_id", it.product_id)
+            .maybeSingle()
+
+          if (whItem) {
+            const newBalance = (whItem.quantity || 0) + baseQty
+            await supabaseAdmin
+              .from("warehouse_items")
+              .update({ quantity: newBalance, updated_at: new Date().toISOString() })
+              .eq("id", whItem.id)
+
+            await supabaseAdmin.from("warehouse_movements").insert({
+              merchant_id: ctx.merchantId,
+              warehouse_id: list.warehouse_id,
+              product_id: it.product_id,
+              kind: "shortage_return",
+              quantity: baseQty,
+              balance_after: newBalance,
+              reference_type: "picking_list_items",
+              reference_id: it.id,
+              note: `إرجاع نقص قائمة التجهيز — المسؤول: ${list.picker_name || "غير معيّن"}`,
+              performed_by: ctx.userId,
+            })
+          }
+        }
+      }
+    }
+  }
+
+  const { error: updListErr } = await supabaseAdmin
+    .from("picking_lists")
+    .update({ status: "picked", picked_at: new Date().toISOString() })
+    .eq("id", list.id)
+
+  if (updListErr) return { error: translateWarehouseError(updListErr.message) }
+
   refresh()
-  return { success: true, shortages: data.shortages }
+  return { success: true, shortages: shortageCount }
 }
 
 /** إلغاء القائمة وإعادة الطلب إلى «بانتظار الموافقة» (مثلاً لتغيير طريقة المعالجة) */
@@ -245,14 +420,14 @@ export async function cancelPickingList(listId: string) {
     .from("picking_lists")
     .update({ status: "cancelled" })
     .eq("id", listId)
-  if (cancelError) return { error: cancelError.message }
+  if (cancelError) return { error: translateWarehouseError(cancelError.message) }
 
   const { error: orderError } = await supabase
     .from("orders")
     .update({ status: "pending" })
     .eq("id", list.order_id)
     .eq("status", "preparing")
-  if (orderError) return { error: orderError.message }
+  if (orderError) return { error: translateWarehouseError(orderError.message) }
 
   refresh()
   return { success: true }
@@ -260,11 +435,10 @@ export async function cancelPickingList(listId: string) {
 
 /** جلب قائمة التجهيز ببنودها لأمر بيع (للوحات التاجر والموظفين) */
 export async function getPickingListByOrder(orderId: string) {
-  const supabase = await createClient()
   const ctx = await getActorContext()
   if (!ctx) return { error: "غير مصرح" }
 
-  const { data: list } = await supabase
+  const { data: list } = await supabaseAdmin
     .from("picking_lists")
     .select("*")
     .eq("order_id", orderId)
@@ -272,7 +446,17 @@ export async function getPickingListByOrder(orderId: string) {
     .maybeSingle()
   if (!list) return { list: null }
 
-  const { data: items } = await supabase
+  // التحقق الصارم من صلاحية عرض القائمة (للموظف بصلاحية picking فقط: القائمة المسندة إليه حصراً)
+  if (
+    ctx.isStaff &&
+    !hasPermission(ctx, "warehouse") &&
+    !hasPermission(ctx, "sales") &&
+    list.picker_id !== ctx.userId
+  ) {
+    return { error: "لا تملك صلاحية عرض هذه القائمة" }
+  }
+
+  const { data: items } = await supabaseAdmin
     .from("picking_list_items")
     .select("*")
     .eq("picking_list_id", list.id)
@@ -289,12 +473,39 @@ export async function getAssignedPickingLists() {
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc("get_assigned_picking_lists")
-  if (error) return { error: error.message }
-  if (!Array.isArray(data) || !data.every(isAssignedPickingSummary)) {
-    return { error: "تعذر قراءة قوائم التجهيز المعيّنة بصيغة صحيحة" }
+  if (!error) {
+    if (!Array.isArray(data) || !data.every(isAssignedPickingSummary)) {
+      return { error: "تعذر قراءة قوائم التجهيز المعيّنة بصيغة صحيحة" }
+    }
+    return { lists: data }
   }
 
-  return { lists: data }
+  if (!isMissingRpcError(error)) {
+    return { error: translateWarehouseError(error.message) }
+  }
+
+  // مسار توافقي آمن في حال لم تُطبّق دالة get_assigned_picking_lists على السحابة بعد
+  const { data: rows, error: fallbackErr } = await supabaseAdmin
+    .from("picking_lists")
+    .select("order_id, issued_at, status, orders(invoice_number, store_name)")
+    .eq("merchant_id", ctx.merchantId)
+    .eq("picker_id", ctx.userId)
+    .in("status", ["issued", "picked"])
+    .order("issued_at", { ascending: false })
+
+  if (fallbackErr) {
+    return { error: translateWarehouseError(fallbackErr.message) }
+  }
+
+  const lists: AssignedPickingSummary[] = (rows || []).map((r: any) => ({
+    order_id: r.order_id,
+    invoice_number: r.orders?.invoice_number ?? null,
+    store_name: r.orders?.store_name ?? null,
+    issued_at: r.issued_at ?? null,
+    status: r.status === "picked" ? "picked" : "issued",
+  }))
+
+  return { lists }
 }
 
 function isAssignedPickingSummary(value: unknown): value is AssignedPickingSummary {
@@ -327,13 +538,13 @@ export async function confirmPickupByRep(orderId: string) {
     .select("role")
     .eq("id", user.id)
     .single()
-  if (profileError) return { error: profileError.message }
+  if (profileError) return { error: translateWarehouseError(profileError.message) }
   if (profile?.role !== "delivery") return { error: "هذا الإجراء للمندوبين فقط" }
 
   const { data, error } = await supabase.rpc("confirm_picking_handover", {
     p_order_id: orderId,
   })
-  if (error) return { error: error.message }
+  if (error) return { error: translateWarehouseError(error.message) }
   if (
     typeof data !== "object" ||
     data === null ||
@@ -421,7 +632,7 @@ export async function dispatchPickingOrder(listId: string, driverName: string, v
     .single()
 
   if (listErr || !list || list.merchant_id !== ctx.merchantId) {
-    return { error: listErr?.message || "تعذر العثور على قائمة التجهيز" }
+    return { error: translateWarehouseError(listErr?.message, "تعذر العثور على قائمة التجهيز") }
   }
 
   const now = new Date().toISOString()
@@ -438,7 +649,7 @@ export async function dispatchPickingOrder(listId: string, driverName: string, v
     })
     .eq("id", list.id)
 
-  if (updateListErr) return { error: updateListErr.message }
+  if (updateListErr) return { error: translateWarehouseError(updateListErr.message) }
 
   const { error: updateOrderErr } = await supabase
     .from("orders")
@@ -450,7 +661,7 @@ export async function dispatchPickingOrder(listId: string, driverName: string, v
     })
     .eq("id", list.order_id)
 
-  if (updateOrderErr) return { error: updateOrderErr.message }
+  if (updateOrderErr) return { error: translateWarehouseError(updateOrderErr.message) }
 
   refresh()
   revalidatePath("/dashboard/orders")
@@ -475,7 +686,7 @@ export async function confirmWarehouseReturn(
     p_returns: returns,
   })
 
-  if (error) return { error: error.message }
+  if (error) return { error: translateWarehouseError(error.message) }
 
   refresh()
   revalidatePath("/dashboard/orders")
@@ -522,7 +733,7 @@ export async function settleCashierOrder(
     .single()
 
   if (orderErr || !order || order.merchant_id !== ctx.merchantId) {
-    return { error: orderErr?.message || "تعذر العثور على أمر البيع" }
+    return { error: translateWarehouseError(orderErr?.message, "تعذر العثور على أمر البيع") }
   }
 
   const netRequired = Math.max(0, (order.total_rounded || 0) - (order.returned_amount || 0))
@@ -560,7 +771,7 @@ export async function settleCashierOrder(
     })
     .eq("id", orderId)
 
-  if (updErr) return { error: updErr.message }
+  if (updErr) return { error: translateWarehouseError(updErr.message) }
 
   await supabase
     .from("picking_lists")
@@ -619,7 +830,7 @@ export async function getCashierInvoiceLookup(invoiceNumber: number) {
     .eq("invoice_number", invoiceNumber)
     .maybeSingle()
 
-  if (orderError) return { error: orderError.message }
+  if (orderError) return { error: translateWarehouseError(orderError.message) }
   if (!order) return { error: "لا توجد فاتورة بهذا الرقم" }
 
   // التحقق من قائمة الثقات
