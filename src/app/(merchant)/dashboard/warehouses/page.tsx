@@ -28,10 +28,26 @@ export default async function WarehousesPage({
 
   const ctx = await getActorContext()
   if (!ctx) redirect("/login")
-  // محصور بصاحب المتجر أو موظف بصلاحية العمل على المخازن
-  if (ctx.role === "merchant_staff" && !hasPermission(ctx, "warehouse")) {
+  // محصور بصاحب المتجر أو موظف المخازن أو موظف المبيعات/التسعير
+  const canAccessWarehousesPage =
+    ctx.role === "merchant" ||
+    hasPermission(ctx, "warehouse") ||
+    hasPermission(ctx, "sales") ||
+    hasPermission(ctx, "pricing")
+
+  if (!canAccessWarehousesPage) {
     redirect(resolveStaffHome(ctx.permissions))
   }
+
+  const isWarehouseOnly =
+    ctx.role === "merchant_staff" &&
+    hasPermission(ctx, "warehouse") &&
+    !hasPermission(ctx, "sales") &&
+    !hasPermission(ctx, "pricing")
+
+  const isSalesStaff =
+    ctx.role === "merchant_staff" &&
+    (hasPermission(ctx, "sales") || hasPermission(ctx, "pricing"))
 
   const supabase = await createClient()
 
@@ -75,9 +91,9 @@ export default async function WarehousesPage({
   const warehouses = (warehousesRes.data as Warehouse[]) || []
   const defaultWarehouseId = warehouses.find(w => w.is_default)?.id ?? warehouses[0]?.id ?? null
 
-  // بنود المخازن + منتجاتها (استعلام واحد بلا حد — التاجر قد يدير آلاف المواد)
+  // بنود المخازن + منتجاتها — تُتخطى لموظف المخازن (isWarehouseOnly) لتسريع الاستجابة وحصر شاشته بقوائم المبيعات
   const [itemsRes, poolRes, movementsRes, recentListsRes, categoriesRes] = await Promise.all([
-    defaultWarehouseId
+    !isWarehouseOnly && defaultWarehouseId
       ? supabase
           .from("warehouse_items")
           .select(`id, warehouse_id, product_id, quantity, min_stock_alert, low_stock_notified_at, updated_at,
@@ -85,16 +101,20 @@ export default async function WarehousesPage({
           .eq("merchant_id", ctx.merchantId)
           .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [] as never[] }),
-    supabase
-      .from("master_products")
-      .select("id, name, description, barcode, image_url, base_price, units, unit_conversions, category_id, origin, updated_at, categories(name)")
-      .order("name", { ascending: true }),
-    supabase
-      .from("warehouse_movements")
-      .select("id, merchant_id, warehouse_id, product_id, kind, quantity, balance_after, reference_type, reference_id, note, performed_by, created_at, product:products(name, unit_conversions), actor:profiles!warehouse_movements_performed_by_fkey(full_name)")
-      .eq("merchant_id", ctx.merchantId)
-      .order("created_at", { ascending: false })
-      .limit(150),
+    !isWarehouseOnly
+      ? supabase
+          .from("master_products")
+          .select("id, name, description, barcode, image_url, base_price, units, unit_conversions, category_id, origin, updated_at, categories(name)")
+          .order("name", { ascending: true })
+      : Promise.resolve({ data: [] as never[] }),
+    ctx.role === "merchant"
+      ? supabase
+          .from("warehouse_movements")
+          .select("id, merchant_id, warehouse_id, product_id, kind, quantity, balance_after, reference_type, reference_id, note, performed_by, created_at, product:products(name, unit_conversions), actor:profiles!warehouse_movements_performed_by_fkey(full_name)")
+          .eq("merchant_id", ctx.merchantId)
+          .order("created_at", { ascending: false })
+          .limit(150)
+      : Promise.resolve({ data: [] as never[], error: null }),
 
     ctx.role === "merchant"
       ? supabase
@@ -105,7 +125,9 @@ export default async function WarehousesPage({
           .gte("picked_at", monthCutoff.toISOString())
           .limit(300)
       : Promise.resolve({ data: [] as never[] }),
-    supabase.from("categories").select("id, name").order("name"),
+    !isWarehouseOnly
+      ? supabase.from("categories").select("id, name").order("name")
+      : Promise.resolve({ data: [] as never[] }),
   ])
 
   if (movementsRes.error) {
@@ -192,12 +214,16 @@ export default async function WarehousesPage({
     warehouse_name: d.warehouse?.name || "المخزن",
   })) as WarehouseDeductionRequest[]
 
+  const pickers = staff.filter(s => s.is_active && (s.permissions ?? []).includes("picking"))
+
   return (
     <WarehouseHub
       merchantId={ctx.merchantId}
       actorName={ctx.fullName}
       actorRole={ctx.role}
       isStaff={ctx.isStaff}
+      isWarehouseOnly={isWarehouseOnly}
+      isSalesStaff={isSalesStaff}
       canPricing={hasPermission(ctx, "pricing")}
       canWarehouse={hasPermission(ctx, "warehouse")}
       warehouseEnabled={ctx.warehouseEnabled}
@@ -207,6 +233,7 @@ export default async function WarehousesPage({
       poolProducts={poolProducts}
       catalogCategories={categoriesRes.data || []}
       staff={staff}
+      pickers={pickers}
       movements={normalizedMovements}
       activeLists={activeLists}
       pickerStats={pickerStats}

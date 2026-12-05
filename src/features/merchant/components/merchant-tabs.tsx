@@ -133,8 +133,15 @@ export function MerchantTabs({ merchantId, initialPendingCount, initialUnpaidBil
   // تبويبات التاجر الكاملة — وعند وضع الموظف تُحصر بصفحاته المصرح بها فقط
   const tabs = staffPermissions
     ? [
-        ...(staffPermissions.sales ? [{ name: "الطلبات الواردة", href: "/dashboard/orders", icon: Inbox, badge: pendingCount }] : []),
-        ...(staffPermissions.warehouse ? [{ name: "المخازن", href: "/dashboard/warehouses", icon: Warehouse }] : []),
+        ...(staffPermissions.sales
+          ? [
+              { name: "الطلبات الواردة", href: "/dashboard/orders", icon: Inbox, badge: pendingCount },
+              { name: "المواد والأسعار", href: "/dashboard/warehouses", icon: Package },
+            ]
+          : []),
+        ...(staffPermissions.warehouse && !staffPermissions.sales
+          ? [{ name: "قوائم التجهيز (المخزن)", href: "/dashboard/warehouses", icon: Warehouse }]
+          : []),
         ...(staffPermissions.picking ? [{ name: "قوائم التجهيز", href: "/dashboard/picking", icon: ClipboardList }] : []),
         ...(staffPermissions.cashier ? [{ name: "الحسابات والقاصة", href: "/dashboard/cashier", icon: Landmark }] : []),
       ]

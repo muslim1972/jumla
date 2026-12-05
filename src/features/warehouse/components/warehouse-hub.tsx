@@ -2,9 +2,10 @@
 
 import { useMemo, useState, useTransition } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ChevronRight, ChevronLeft, Loader2, Plus, Warehouse as WarehouseIcon, Search, AlertTriangle, Gem, Boxes, Activity, ClipboardList, Users, ScrollText, RefreshCw, FileMinus } from "lucide-react"
+import { ChevronRight, ChevronLeft, Loader2, Plus, Warehouse as WarehouseIcon, Search, AlertTriangle, Gem, Boxes, Activity, ClipboardList, Users, ScrollText, RefreshCw, FileMinus, UserCheck, CheckCircle2 } from "lucide-react"
 import { enableWarehouseModule, createWarehouse } from "@/features/warehouse/actions"
 import { useWarehouseRealtime } from "@/features/warehouse/hooks/use-warehouse-realtime"
 import { WarehouseAddItemPanel } from "@/features/warehouse/components/warehouse-add-item"
@@ -13,6 +14,7 @@ import { WarehouseStaffTab } from "@/features/warehouse/components/warehouse-sta
 import { WarehouseMovementsTab } from "@/features/warehouse/components/warehouse-movements-tab"
 import { WarehouseActivityTab } from "@/features/warehouse/components/warehouse-activity-tab"
 import { WarehouseDeductionsTab } from "@/features/warehouse/components/warehouse-deductions-tab"
+import { PickingDialog } from "@/features/warehouse/components/picking-dialog"
 import { baseToDisplay, formatIQD, statusColor, statusLabel, type StockStatus } from "@/features/warehouse/lib/helpers"
 import type {
   PickerStat,
@@ -30,6 +32,8 @@ interface Props {
   actorName: string | null
   actorRole: "merchant" | "merchant_staff"
   isStaff: boolean
+  isWarehouseOnly?: boolean
+  isSalesStaff?: boolean
   canPricing: boolean
   canWarehouse: boolean
   warehouseEnabled: boolean
@@ -39,6 +43,7 @@ interface Props {
   poolProducts: PoolMasterProduct[]
   catalogCategories: { id: string; name: string }[]
   staff: StaffMember[]
+  pickers?: StaffMember[]
   movements: WarehouseMovement[]
   activeLists: { id: string; order_id: string; status: string; picker_name: string | null; invoice_number: number | null; store_name: string | null }[]
   pickerStats: PickerStat[]
@@ -54,12 +59,14 @@ type HubTab = "items" | "add" | "deductions" | "staff" | "movements" | "activity
 export function WarehouseHub(props: Props) {
   const {
     merchantId,
-    actorName, actorRole, isStaff, canPricing, canWarehouse, warehouseEnabled,
-    storeName, warehouses, items, poolProducts, catalogCategories, staff, movements, activeLists, pickerStats, canManageStaff,
+    actorName, actorRole, isStaff, isWarehouseOnly = false, isSalesStaff = false, canPricing, canWarehouse, warehouseEnabled,
+    storeName, warehouses, items, poolProducts, catalogCategories, staff, pickers = [], movements, activeLists, pickerStats, canManageStaff,
     currentUserId, deductionRequests = [], initialTab = "items", initialDeductionStatus,
   } = props
 
+  const router = useRouter()
   useWarehouseRealtime(merchantId)
+  const [selectedPickingOrderId, setSelectedPickingOrderId] = useState<string | null>(null)
 
   const pendingDeductionsCount = useMemo(() => {
     return deductionRequests.filter(r => {
@@ -151,10 +158,14 @@ export function WarehouseHub(props: Props) {
             ) : `مخازن ${storeName}`}
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
-            الكميات، الأسعار، حدود التنبيه، وقوائم التجهيز — كل حركة مسجّلة باسم صاحبها ووقتها
+            {isWarehouseOnly
+              ? "قوائم التجهيز الواردة من المبيعات — عيّن عامل التجهيز وتابع جمع المواد وتأييد المرتجع"
+              : isSalesStaff
+              ? "إدارة المواد، الأعداد المتوفرة، الأسعار، وحدود التنبيه"
+              : "الكميات، الأسعار، حدود التنبيه، وقوائم التجهيز — كل حركة مسجّلة باسم صاحبها ووقتها"}
           </p>
         </div>
-        {canPricing && warehouseEnabled && warehouses.length > 0 && (
+        {canPricing && !isWarehouseOnly && warehouseEnabled && warehouses.length > 0 && (
           <div className="flex gap-2">
             {actorRole === "merchant" && (
               <Button variant="outline" size="sm" className="font-bold" onClick={() => setShowNewWh(v => !v)}>
@@ -190,6 +201,97 @@ export function WarehouseHub(props: Props) {
       ) : warehouses.length === 0 ? (
         <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/5 text-sm font-bold text-amber-600 dark:text-amber-400">
           لا يوجد مخزن بعد — تواصل مع صاحب المتجر لتفعيل وحدة المخازن
+        </div>
+      ) : isWarehouseOnly ? (
+        /* واجهة موظف المخازن الصافية: قوائم التجهيز الواردة من المبيعات فقط */
+        <div className="space-y-3">
+          <div className="rounded-2xl border border-brand-orange/30 bg-card p-3 sm:p-4 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2.5">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-brand-orange/10 text-brand-orange">
+                  <ClipboardList className="w-5 h-5" />
+                </span>
+                <div>
+                  <h2 className="text-sm sm:text-base font-black text-foreground">
+                    قوائم التجهيز الواردة من المبيعات
+                  </h2>
+                  <p className="text-[11px] text-muted-foreground">
+                    انقر على أي قائمة لتعيين عامل التجهيز أو متابعة الجمع
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full text-xs font-black bg-brand-orange text-white">
+                {activeLists.length}
+              </span>
+            </div>
+
+            {activeLists.length === 0 ? (
+              <div className="p-8 text-center rounded-xl border border-dashed border-border text-xs sm:text-sm text-muted-foreground font-bold">
+                لا توجد قوائم تجهيز واردة من المبيعات حالياً.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {activeLists.map(l => {
+                  const isPicked = l.status === "picked"
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => setSelectedPickingOrderId(l.order_id)}
+                      className="text-right p-3.5 rounded-xl border border-border bg-muted/20 hover:bg-brand-orange/5 hover:border-brand-orange/50 transition-all cursor-pointer space-y-2 shadow-2xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-black text-sm text-brand-orange">
+                          #{l.invoice_number != null ? String(l.invoice_number).padStart(5, "0") : "—"}
+                        </span>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isPicked
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            : l.picker_name
+                            ? "bg-blue-500/15 text-blue-700 dark:text-blue-400"
+                            : "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                        }`}>
+                          {isPicked ? (
+                            <><CheckCircle2 className="w-3 h-3" /> جُمعت — جاهزة للتسليم</>
+                          ) : l.picker_name ? (
+                            <><UserCheck className="w-3 h-3" /> العامل: {l.picker_name}</>
+                          ) : (
+                            "بانتظار تعيين عامل"
+                          )}
+                        </span>
+                      </div>
+                      <div className="font-bold text-sm text-foreground truncate">
+                        {l.store_name || "عميل"}
+                      </div>
+                      <div className="text-[11px] font-bold text-brand-orange">
+                        فتح القائمة وتعيين/متابعة التجهيز ←
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <PickingDialog
+            key={selectedPickingOrderId ?? "none"}
+            orderId={selectedPickingOrderId}
+            invoiceNumber={activeLists.find(l => l.order_id === selectedPickingOrderId)?.invoice_number ?? null}
+            storeName={activeLists.find(l => l.order_id === selectedPickingOrderId)?.store_name ?? null}
+            currentUserId={currentUserId}
+            open={selectedPickingOrderId !== null}
+            onOpenChange={open => {
+              if (!open) {
+                setSelectedPickingOrderId(null)
+                router.refresh()
+              }
+            }}
+            pickers={pickers}
+            canManage={true}
+            canAssign={true}
+            canConfirmAsManager={true}
+            canPick={true}
+          />
         </div>
       ) : (
         <>
@@ -237,8 +339,8 @@ export function WarehouseHub(props: Props) {
             </div>
           )}
 
-          {/* قوائم التجهيز النشطة */}
-          {activeLists.length > 0 && (
+          {/* قوائم التجهيز النشطة — تظهر لصاحب المتجر فقط (تختفي عن موظف المبيعات لأنها انتقلت للمخزن) */}
+          {!isSalesStaff && activeLists.length > 0 && (
             <div className="rounded-xl border border-brand-orange/30 bg-brand-orange/5 p-3 flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="flex items-center gap-2 shrink-0">
                 <span className="p-2 rounded-lg bg-brand-orange/10 text-brand-orange"><ClipboardList className="w-4 h-4" /></span>
