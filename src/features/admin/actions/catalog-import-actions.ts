@@ -314,6 +314,81 @@ export async function checkExternalProductRows(rows: { name: string; description
   return { success: true as const, duplicateIndexes: [...new Set(duplicateIndexes)] }
 }
 
+export async function importExternalProductRows(
+  rows: { name: string; description: string | null; barcode: string | null }[]
+) {
+  const auth = await requireAdmin()
+  if (auth.error || !auth.user) return { success: false as const, error: auth.error }
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { success: false as const, error: "لا توجد مواد محددة للرفع" }
+  }
+  if (rows.length > 200) {
+    return { success: false as const, error: "الحد الأقصى للرفع في الدفعة الواحدة 200 مادة" }
+  }
+
+  const toInsert: {
+    name: string
+    description: string | null
+    barcode: string | null
+    units: never[]
+    unit_conversions: never[]
+    base_price: number
+  }[] = []
+  const seen = new Set<string>()
+  let skippedCount = 0
+
+  for (const row of rows) {
+    const name = cleanText(row?.name)
+    const description = cleanText(row?.description)
+    const rawBarcode = cleanText(row?.barcode)
+    if (!name) {
+      skippedCount += 1
+      continue
+    }
+
+    const identity = `${normalize(name)}\u0000${normalize(description)}`
+    if (seen.has(identity)) {
+      skippedCount += 1
+      continue
+    }
+    seen.add(identity)
+
+    const match = await findNameMatch(auth.supabase, name, description)
+    if (match.error) return { success: false as const, error: match.error }
+    if (match.id) {
+      skippedCount += 1
+      continue
+    }
+
+    const barcode =
+      rawBarcode && /^\d{8,14}$/.test(rawBarcode) && !validateBarcode(rawBarcode)
+        ? rawBarcode
+        : null
+
+    toInsert.push({
+      name,
+      description,
+      barcode,
+      units: [],
+      unit_conversions: [],
+      base_price: 0,
+    })
+  }
+
+  if (toInsert.length === 0) {
+    return { success: false as const, error: "جميع المواد المحددة موجودة مسبقاً أو غير صالحة." }
+  }
+
+  const { error } = await auth.supabase.from("master_products").insert(toInsert)
+  if (error) {
+    return { success: false as const, error: "تعذر رفع المواد إلى الكتالوج المركزي: " + error.message }
+  }
+
+  revalidatePath("/admin")
+  revalidatePath("/materials")
+  return { success: true as const, insertedCount: toInsert.length, skippedCount }
+}
+
 export async function rejectCatalogImportCandidate(candidateId: string) {
   const auth = await requireAdmin()
   if (auth.error || !auth.user) return { success: false as const, error: auth.error }
