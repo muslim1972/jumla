@@ -595,3 +595,11 @@ npm run build
 - **التنفيذ المعماري:**
   1. تحديث `AGENTS.md` بإضافة قسم `OPS-05` المكيّف لبيئة Vercel + Supabase Cloud (منع شلال الإقلاع، تخطي Prefetch، الكاش السحابي، وحظر استعلامات N+1 داخل الحلقات).
   2. استبدال حلقة `findNameMatch` في `checkExternalProductRows` و`importExternalProductRows` باستعلام واحد فقط عن `master_products` والمطابقة في الذاكرة عبر `Set`.
+
+### [2026-12-15] DEC-56: موقع المستخدمين المعلقين، حذف المادة عند الصفر، استعادة مهام المخزن، وقائمة القاصة التلقائية
+- **الدافع:** (1) إظهار الموقع الجغرافي للمتقدمين الجدد بانتظار التفعيل في لوحة الأدمن للتحقق الميداني؛ (2) السماح بتقليل الكمية في بطاقة المنتج حتى الصفر لحذفها مباشرة من السلة؛ (3) استعادة كافة مهام عامل المخزن (إدخال/إخراج الكميات، الجرد، طلبات الطرح/المرتجع) بجانب قوائم التجهيز؛ (4) عرض قائمة الفواتير الصادرة بانتظار التحاسب تلقائياً في شاشة القاصة دون الحاجة لإدخال رقمها يدوياً.
+- **التنفيذ المعماري:**
+  1. `src/app/(app)/admin/admin-client.tsx`: إضافة رابط خرائط Google (`latitude`, `longitude`) للمستخدمين بحالة `pending`.
+  2. `src/features/cart/components/add-to-cart-button.tsx`: السماح بتفعيل زر الناقص عندما يكون المنتج في السلة (`inCartItem`) والكمية `1` ليصل إلى `0` ويحذف المادة تلقائياً.
+  3. `src/app/(merchant)/dashboard/warehouses/page.tsx` و`src/features/warehouse/components/warehouse-hub.tsx`: جلب وعرض تبويبات المخزن الكاملة (`items`, `add`, `deductions`) لعامل المخزن مع إبقاء المؤشرات المالية محجوبة عنه.
+  4. `src/app/(merchant)/dashboard/cashier/page.tsx` و`cashier-client.tsx`: جلب وعرض الفواتير بحالة `dispatched | approved | delivered` تلقائياً في شاشة القاصة لفتحها بنقرة واحدة.

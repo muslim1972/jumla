@@ -12,6 +12,7 @@ interface CashierClientProps {
   cashierStaffName: string
   initialInvoiceNumber?: number
   initialRecentSettlements: any[]
+  initialPendingInvoices?: any[]
 }
 
 export function CashierClient({
@@ -20,6 +21,7 @@ export function CashierClient({
   cashierStaffName,
   initialInvoiceNumber,
   initialRecentSettlements,
+  initialPendingInvoices = [],
 }: CashierClientProps) {
   const [invoiceQuery, setInvoiceQuery] = useState(initialInvoiceNumber ? String(initialInvoiceNumber) : "")
   const [isSearching, setIsSearching] = useState(false)
@@ -32,6 +34,7 @@ export function CashierClient({
   const [cashReceivedInput, setCashReceivedInput] = useState("")
   const [cashierNotes, setCashierNotes] = useState("")
   const [recentSettlements, setRecentSettlements] = useState<any[]>(initialRecentSettlements)
+  const [pendingInvoices, setPendingInvoices] = useState<any[]>(initialPendingInvoices)
 
   const handleSearch = async (numStr?: string) => {
     const raw = (numStr ?? invoiceQuery).trim()
@@ -203,6 +206,53 @@ export function CashierClient({
         <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-black flex items-center gap-2">
           <CheckCircle2 className="size-5 shrink-0 text-emerald-600" />
           <span>{successMsg}</span>
+        </div>
+      )}
+
+      {/* قائمة الفواتير الصادرة بانتظار التحاسب التلقائي */}
+      {!order && pendingInvoices.length > 0 && (
+        <div className="rounded-2xl border border-brand-orange/30 bg-card p-3.5 sm:p-4 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+            <div className="flex items-center gap-2">
+              <Banknote className="size-4 text-[var(--brand-orange)]" />
+              <h2 className="text-xs sm:text-sm font-black text-foreground">
+                فواتير صادرة بانتظار التحاسب ({pendingInvoices.length})
+              </h2>
+            </div>
+            <span className="text-[11px] text-muted-foreground font-bold">انقر على أي فاتورة لفتحها وتسويتها</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {pendingInvoices.map((inv: any) => {
+              const netAmount = Math.max(0, (inv.total_rounded || 0) - (inv.returned_amount || 0))
+              return (
+                <button
+                  key={inv.id}
+                  type="button"
+                  onClick={() => {
+                    setInvoiceQuery(String(inv.invoice_number))
+                    handleSearch(String(inv.invoice_number))
+                  }}
+                  className="text-right p-3 rounded-xl border border-border bg-muted/20 hover:bg-brand-orange/5 hover:border-brand-orange/50 transition-all cursor-pointer space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-black text-sm text-[var(--brand-orange)]">
+                      #{String(inv.invoice_number).padStart(5, "0")}
+                    </span>
+                    <span className="text-xs font-black text-emerald-700 dark:text-emerald-400">
+                      {netAmount.toLocaleString("en-US")} د.ع
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-foreground truncate">{inv.store_name || "عميل"}</div>
+                  {inv.dispatched_driver_name && (
+                    <div className="text-[10px] text-muted-foreground flex items-center gap-1">
+                      <Truck className="size-3 shrink-0" />
+                      <span>السائق: {inv.dispatched_driver_name}</span>
+                    </div>
+                  )}
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
 

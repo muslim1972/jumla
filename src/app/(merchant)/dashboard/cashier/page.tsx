@@ -50,6 +50,24 @@ export default async function CashierPage({ searchParams }: Props) {
     .order("cashier_received_at", { ascending: false })
     .limit(15)
 
+  const { data: pendingInvoices } = await supabase
+    .from("orders")
+    .select(`
+      id,
+      invoice_number,
+      store_name,
+      total_rounded,
+      returned_amount,
+      status,
+      dispatched_driver_name,
+      created_at
+    `)
+    .eq("merchant_id", ctx.merchantId)
+    .in("status", ["dispatched", "approved", "delivered"])
+    .not("invoice_number", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(30)
+
   return (
     <CashierClient
       merchantId={ctx.merchantId}
@@ -57,6 +75,7 @@ export default async function CashierPage({ searchParams }: Props) {
       cashierStaffName={ctx.fullName || "أمين الصندوق"}
       initialInvoiceNumber={invoiceParam}
       initialRecentSettlements={recentSettlements || []}
+      initialPendingInvoices={pendingInvoices || []}
     />
   )
 }

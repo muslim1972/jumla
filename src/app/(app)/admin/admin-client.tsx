@@ -25,7 +25,8 @@ import {
   X,
   AlertCircle,
   Loader2,
-  RefreshCw
+  RefreshCw,
+  MapPin
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -77,6 +78,8 @@ export interface Profile {
   phone?: string | null
   store_name?: string | null
   address?: string | null
+  latitude?: number | null
+  longitude?: number | null
 }
 
 export interface Banner {
@@ -1430,6 +1433,18 @@ export function AdminClient({
                               <div className="text-[10px] text-muted-foreground dir-ltr text-right mt-0.5" dir="ltr">
                                 {profile.phone}
                               </div>
+                            )}
+                            {isPending && profile.latitude != null && profile.longitude != null && (
+                              <a
+                                href={`https://www.google.com/maps?q=${profile.latitude},${profile.longitude}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline mt-0.5"
+                                title="عرض الموقع الجغرافي على الخريطة للتحقق الميداني"
+                              >
+                                <MapPin className="w-3 h-3 shrink-0" />
+                                <span>موقع المتجر على الخريطة</span>
+                              </a>
                             )}
                           </td>
                           <td className="p-3 text-muted-foreground">{new Date(profile.created_at).toLocaleDateString("ar-IQ")}</td>

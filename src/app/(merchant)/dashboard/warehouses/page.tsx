@@ -91,9 +91,9 @@ export default async function WarehousesPage({
   const warehouses = (warehousesRes.data as Warehouse[]) || []
   const defaultWarehouseId = warehouses.find(w => w.is_default)?.id ?? warehouses[0]?.id ?? null
 
-  // بنود المخازن + منتجاتها — تُتخطى لموظف المخازن (isWarehouseOnly) لتسريع الاستجابة وحصر شاشته بقوائم المبيعات
+  // بنود المخازن + منتجاتها — متاحة أيضاً لموظف المخازن (إدخال وإخراج الكميات، الجرد، تعيين عامل التجهيز، وتأييد المرتجع)
   const [itemsRes, poolRes, movementsRes, recentListsRes, categoriesRes] = await Promise.all([
-    !isWarehouseOnly && defaultWarehouseId
+    defaultWarehouseId
       ? supabase
           .from("warehouse_items")
           .select(`id, warehouse_id, product_id, quantity, min_stock_alert, low_stock_notified_at, updated_at,
@@ -101,12 +101,10 @@ export default async function WarehousesPage({
           .eq("merchant_id", ctx.merchantId)
           .order("updated_at", { ascending: false })
       : Promise.resolve({ data: [] as never[] }),
-    !isWarehouseOnly
-      ? supabase
-          .from("master_products")
-          .select("id, name, description, barcode, image_url, base_price, units, unit_conversions, category_id, origin, updated_at, categories(name)")
-          .order("name", { ascending: true })
-      : Promise.resolve({ data: [] as never[] }),
+    supabase
+      .from("master_products")
+      .select("id, name, description, barcode, image_url, base_price, units, unit_conversions, category_id, origin, updated_at, categories(name)")
+      .order("name", { ascending: true }),
     ctx.role === "merchant"
       ? supabase
           .from("warehouse_movements")
@@ -125,9 +123,7 @@ export default async function WarehousesPage({
           .gte("picked_at", monthCutoff.toISOString())
           .limit(300)
       : Promise.resolve({ data: [] as never[] }),
-    !isWarehouseOnly
-      ? supabase.from("categories").select("id, name").order("name")
-      : Promise.resolve({ data: [] as never[] }),
+    supabase.from("categories").select("id, name").order("name"),
   ])
 
   if (movementsRes.error) {

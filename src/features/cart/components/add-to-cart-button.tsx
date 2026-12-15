@@ -137,9 +137,9 @@ export function AddToCartButton({
           </span>
           <button
             onClick={() => handleUpdateQuantity(localQuantity - 1)}
-            disabled={isLoading || localQuantity <= 1}
+            disabled={isLoading || (!inCartItem && localQuantity <= 1)}
             className="px-1.5 sm:px-2 hover:bg-muted disabled:opacity-30 transition-colors h-full text-brand-orange"
-            title="تقليل الكمية"
+            title={inCartItem && localQuantity <= 1 ? "حذف من السلة" : "تقليل الكمية"}
           >
             <Minus className="w-3 h-3" />
           </button>
@@ -188,7 +188,8 @@ export function AddToCartButton({
           </span>
           <button
             onClick={() => handleUpdateQuantity(localQuantity - 1)}
-            disabled={isLoading || localQuantity <= 1}
+            disabled={isLoading || (!inCartItem && localQuantity <= 1)}
+            title={inCartItem && localQuantity <= 1 ? "حذف من السلة" : "تقليل الكمية"}
             className="px-2 sm:px-2.5 hover:bg-muted disabled:opacity-30 transition-colors h-full text-brand-orange shrink-0 flex items-center justify-center"
           >
             <Minus className="w-3 h-3" />
