@@ -63,7 +63,7 @@ export default async function CashierPage({ searchParams }: Props) {
       created_at
     `)
     .eq("merchant_id", ctx.merchantId)
-    .in("status", ["dispatched", "approved", "delivered"])
+    .or("status.in.(dispatched,approved,delivered),and(status.eq.preparing,counter_ready.eq.true)")
     .not("invoice_number", "is", null)
     .order("created_at", { ascending: false })
     .limit(30)

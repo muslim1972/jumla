@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Loader2, Printer, ClipboardList, UserCheck, CheckCircle2, XCircle, Handshake, Truck } from "lucide-react"
-import { getPickingListByOrder, assignPicker, confirmPicking, cancelPickingList, dispatchPickingOrder, confirmWarehouseReturn } from "@/features/warehouse/picking/actions"
+import { handCounterOrder, getPickingListByOrder, assignPicker, confirmPicking, cancelPickingList, dispatchPickingOrder, confirmWarehouseReturn } from "@/features/warehouse/picking/actions"
 import type { PickingList, StaffMember } from "@/features/warehouse/lib/types"
 
 interface Props {
@@ -37,7 +37,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 
 export function PickingDialog({ orderId, invoiceNumber, storeName, currentUserId, open, onOpenChange, pickers, canManage, canAssign, canConfirmAsManager, canPick, canDispatch = true }: Props) {
   // يُعاد تركيبه بالكامل لكل أمر بيع (key في الأب) — التحميل حالة أولية لا أثر للـ effect
-  const [list, setList] = useState<PickingList | null>(null)
+  const [list, setList] = useState<(PickingList & {counterName?:string; settled?:boolean; handed?:boolean}) | null>(null)
   const [loading, setLoading] = useState(true)
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState("")
@@ -356,7 +356,23 @@ th,td{padding:8px 10px}.foot{margin-top:18px;font-size:11px;color:#888;text-alig
                 </Button>
               )}
               {/* بطاقة تسليم الشحنة للسائق وانطلاقها — حصراً لعامل التجهيز أو صاحب المتجر */}
-              {(list.status === "picked" || (list.status as string) === "staged") && canDispatch && (
+              {list.counterName && list.status==="picked" && <div className="space-y-2 p-3 bg-amber-500/10 rounded-lg">
+                <strong>استلام حضوري · {list.counterName}</strong>
+                {list.settled ? <p>تمت التسوية لدى المحاسب. تحقق من هوية المستلم ورقم الفاتورة.</p>
+                  : <p>بانتظار المحاسب. لا تسلّم البضاعة قبل التسوية.</p>}
+                {list.settled && (list.picker_id===currentUserId || canConfirmAsManager) ?
+                  <Button disabled={isPending} onClick={()=>startTransition(async()=>{
+                    const res=await handCounterOrder(list.order_id)
+                    if(res.error) setError(res.error)
+                    else onOpenChange(false)
+                  })}>تأكيد تسليم البضاعة للمشتري</Button> :
+                  <Button disabled={isPending} onClick={()=>startTransition(async()=>{
+                    const res=await getPickingListByOrder(list.order_id)
+                    if(res.list) setList(res.list)
+                    else setError(res.error || "تعذر تحديث التسوية")
+                  })}>تحديث حالة التسوية</Button>}
+              </div>}
+              {(list.status === "picked" || (list.status as string) === "staged") && !list.counterName && canDispatch && (
                 <div className="w-full p-3 rounded-xl border border-blue-500/30 bg-blue-500/5 space-y-2.5 mt-2">
                   <div className="flex items-center gap-2 font-bold text-xs text-blue-900 dark:text-blue-300">
                     <Truck className="w-4 h-4 text-blue-600" />
@@ -390,7 +406,7 @@ th,td{padding:8px 10px}.foot{margin-top:18px;font-size:11px;color:#888;text-alig
                 </div>
               )}
 
-              {(list.status === "picked" || (list.status as string) === "staged") && !canDispatch && (
+              {(list.status === "picked" || (list.status as string) === "staged") && !list.counterName && !canDispatch && (
                 <div className="w-full p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-2 mt-2">
                   <Handshake className="w-4 h-4 shrink-0" />
                   <span>تم تأكيد الجمع وتسليم القائمة إلى عامل التجهيز ({list.picker_name || "المعيّن"}) لمطابقتها وتسليمها للسائق.</span>

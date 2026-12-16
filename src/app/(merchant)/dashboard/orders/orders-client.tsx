@@ -18,7 +18,10 @@ import { PickingDialog } from "@/features/warehouse/components/picking-dialog"
 import { getWarehouseAvailability, type OrderAvailabilityRow } from "@/features/warehouse/availability-actions"
 import type { StaffMember } from "@/features/warehouse/lib/types"
 
+import { CounterSale } from "@/features/orders/components/counter-sale"
+
 interface OrdersClientProps {
+  canSell: boolean
   initialOrders?: any[]
   merchantId: string
   currentUserId: string
@@ -35,7 +38,7 @@ interface OrdersClientProps {
   requestedInvoiceNumber?: number
 }
 
-export function OrdersClient({ initialOrders = [], merchantId, currentUserId, warehouseEnabled, isStaff, canManagePicking, canAssignPicking, canConfirmPickingAsManager, canPick, canReceiveMoney, isSalesOnly, pickers, requestedOrderId, requestedInvoiceNumber }: OrdersClientProps) {
+export function OrdersClient({ canSell, initialOrders = [], merchantId, currentUserId, warehouseEnabled, isStaff, canManagePicking, canAssignPicking, canConfirmPickingAsManager, canPick, canReceiveMoney, isSalesOnly, pickers, requestedOrderId, requestedInvoiceNumber }: OrdersClientProps) {
   const router = useRouter()
   const handledOrderLinkRef = useRef<string | null>(null)
   const [orders, setOrders] = useState<any[]>(initialOrders)
@@ -252,6 +255,7 @@ export function OrdersClient({ initialOrders = [], merchantId, currentUserId, wa
 
   return (
     <div className="container mx-auto px-2 sm:px-4 py-4 sm:py-8 max-w-5xl space-y-4 sm:space-y-6 pb-20">
+      {canSell && <CounterSale onSaved={() => { setActiveSection("pending"); void loadOrders() }} />}
       {errorMsg && (
         <div className="bg-red-500/10 text-red-600 p-4 rounded-xl font-bold border border-red-500/20 text-xs sm:text-sm">
           {errorMsg}
@@ -509,7 +513,7 @@ function OrderCard({ order, isApproved, isDelivered, isCancellation, isPreparing
                 isApproved ? "text-emerald-700 dark:text-emerald-500" :
                 isPreparing ? "text-brand-orange" : "text-amber-700 dark:text-amber-500"
               )}>
-                {order.store_name}
+                {order.counter_name && <strong className="text-brand-orange">حضوري · {order.counter_name} · </strong>}{order.store_name}
               </h3>
               <p className="text-[9px] sm:text-[10px] text-muted-foreground font-mono mt-0.5 truncate flex items-center gap-1" dir="ltr">
                 <Clock className="w-2.5 h-2.5 shrink-0" />
@@ -594,7 +598,7 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, war
   const isPreparing = order.status === 'preparing'
   const isCancellation = order.cancel_requested
   // التعديل متاح فقط لقائمة بانتظار المراجعة وبدون تعديلات معلقة وبدون طلب إلغاء
-  const isEditable = order.status === 'pending' && !isCancellation && !order.pending_edits
+  const isEditable = !order.counter_name && order.status === 'pending' && !isCancellation && !order.pending_edits
 
   // قراءة كمية «المتوفر» المدخلة (الفراغ أو رقم غير صالح = بدون تغيير)
   const parsedQty = (itemId: string, fallback: number) => {
@@ -709,7 +713,7 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, war
                          <td className="p-2 sm:p-2.5">
                            <span className="font-bold text-brand-blue dark:text-foreground block">{item.product_name}</span>
                            <span className="text-[9px] sm:text-[10px] text-muted-foreground">({item.unit_type})</span>
-                           {warehouseEnabled && order.status === 'pending' && availabilityById.get(item.id) && (() => {
+                           {!order.counter_name && warehouseEnabled && order.status === 'pending' && availabilityById.get(item.id) && (() => {
                              const a = availabilityById.get(item.id)!
                              return (
                                <span className={cn(
@@ -775,7 +779,7 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, war
              )}
 
              {/* تحذير النقص في المخزن قبل إرسال الطلب للتجهيز */}
-             {warehouseEnabled && order.status === 'pending' && availability !== null &&
+             {!order.counter_name && warehouseEnabled && order.status === 'pending' && availability !== null &&
               availability.some(a => !a.sufficient) && (
                <div className="bg-red-500/10 text-red-700 dark:text-red-400 border border-red-500/20 p-3 rounded-lg text-xs font-bold text-center leading-6">
                   🏬 تنبيه: {availability.filter(a => !a.sufficient).length} من مواد القائمة رصيدها في المخزن أقل من المطلوب —

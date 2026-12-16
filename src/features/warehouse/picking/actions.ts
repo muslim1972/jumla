@@ -138,7 +138,7 @@ export async function sendOrderToWarehouse(orderId: string) {
   if (statusError) return { error: translateWarehouseError(statusError.message) }
 
   // إعلام المشتري بأن طلبه قيد التجهيز فعلياً
-  await supabaseAdmin.from("notifications").insert({
+  if (order.user_id) await supabaseAdmin.from("notifications").insert({
     user_id: order.user_id,
     title: "طلبك قيد التجهيز",
     message: `بدأ تجهيز فاتورتك رقم #${order.invoice_number} في مخازن التاجر.\n[order_id:${order.id}]`,
@@ -461,7 +461,12 @@ export async function getPickingListByOrder(orderId: string) {
     .select("*")
     .eq("picking_list_id", list.id)
 
-  return { list: { ...list, items: items || [] } }
+  const {data:order,error}=await supabaseAdmin.from("orders")
+    .select("counter_name,cashier_received_at,counter_handed_at")
+    .eq("id",orderId).eq("merchant_id",ctx.merchantId).single()
+  if(error || !order) return {error:"تعذر التحقق من طريقة التسليم"}
+  return { list: { ...list, items: items || [], counterName:order.counter_name,
+    settled:!!order.cashier_received_at, handed:!!order.counter_handed_at } }
 }
 
 export async function getAssignedPickingLists() {
@@ -725,6 +730,7 @@ export async function settleCashierOrder(
     return { success: true, ...data }
   }
 
+  if (!isMissingRpcError(error)) return {error:error?.message || "تعذرت التسوية"}
   // مسار توافقي مباشر في حال تأخر تنفيذ RPC
   const { data: order, error: orderErr } = await supabase
     .from("orders")
@@ -863,7 +869,7 @@ export async function getCashierInvoiceLookup(invoiceNumber: number) {
       const orderItemIds = rawItems.map(it => it.order_item_id).filter(Boolean)
       const { data: orderItems } = await supabase
         .from("order_items")
-        .select("id, price_per_unit, total_price")
+        .select("id, product_price, quantity")
         .in("id", orderItemIds)
 
       const priceMap = new Map((orderItems || []).map(oi => [oi.id, oi]))
@@ -872,8 +878,8 @@ export async function getCashierInvoiceLookup(invoiceNumber: number) {
         const oi = priceMap.get(it.order_item_id)
         return {
           ...it,
-          price_per_unit: oi?.price_per_unit ?? 0,
-          total_price: oi?.total_price ?? 0,
+          price_per_unit: oi?.product_price ?? 0,
+          total_price: Number(oi?.product_price ?? 0) * Number(oi?.quantity ?? 0),
         }
       })
     }
@@ -888,4 +894,14 @@ export async function getCashierInvoiceLookup(invoiceNumber: number) {
       picking_list: pl ? { ...pl, items } : null,
     },
   }
+}
+
+export async function handCounterOrder(orderId:string){
+  const ctx=await getActorContext()
+  if(!ctx || (ctx.isStaff && !hasPermission(ctx,"picking"))) return {error:"غير مصرح"}
+  const db=await createClient()
+  const {error}=await db.rpc("hand_counter_order",{p_order:orderId})
+  if(error) return {error:error.message}
+  refresh()
+  return {success:true}
 }

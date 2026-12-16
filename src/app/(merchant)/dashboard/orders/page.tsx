@@ -70,6 +70,7 @@ export default async function MerchantOrdersPage({
 
   return (
     <OrdersClient
+      canSell={hasPermission(ctx, "sales")}
       initialOrders={result.orders || []}
       merchantId={ctx.merchantId}
       currentUserId={ctx.userId}

@@ -242,7 +242,7 @@ export function CashierClient({
                       {netAmount.toLocaleString("en-US")} د.ع
                     </span>
                   </div>
-                  <div className="text-xs font-bold text-foreground truncate">{inv.store_name || "عميل"}</div>
+                  <div className="text-xs font-bold text-foreground truncate">{inv.status==="preparing" && "حضوري · "}{inv.store_name || "عميل"}</div>
                   {inv.dispatched_driver_name && (
                     <div className="text-[10px] text-muted-foreground flex items-center gap-1">
                       <Truck className="size-3 shrink-0" />

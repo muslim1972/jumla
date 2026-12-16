@@ -27,6 +27,7 @@ export async function getMerchantOrders() {
     .select(`
       id,
       store_name,
+      counter_name,
       address,
       phone,
       total_rounded,
@@ -104,7 +105,7 @@ export async function approveOrder(orderId: string) {
     return { error: error.message }
   }
 
-  if (order) {
+  if (order?.user_id) {
     // إرسال إشعار للمشتري
     await sendNotificationToUser(
       order.user_id,
@@ -162,7 +163,7 @@ export async function rejectOrder(orderId: string) {
     return { error: error.message }
   }
 
-  if (order) {
+  if (order?.user_id) {
     // إرسال إشعار للمشتري
     await sendNotificationToUser(
       order.user_id,
@@ -265,7 +266,7 @@ export async function proposeOrderEdits(orderId: string, edits: { item_id: strin
   // جلب الطلب والتأكد من ملكيته وحالته
   const { data: order, error: orderError } = await supabase
     .from("orders")
-    .select("id, user_id, invoice_number, status, pending_edits")
+    .select("id, user_id, counter_actor, invoice_number, status, pending_edits")
     .eq("id", orderId)
     .eq("merchant_id", ctx.merchantId)
     .single()
@@ -273,6 +274,7 @@ export async function proposeOrderEdits(orderId: string, edits: { item_id: strin
   if (orderError || !order) {
     return { error: "لم يتم العثور على الطلب" }
   }
+  if (order.counter_actor || !order.user_id) return { error: "لا يمكن اقتراح تعديلات على الفاتورة الحضورية" }
   if (order.status !== "pending") {
     return { error: "لا يمكن تعديل قائمة تم تجهيزها أو تسليمها" }
   }

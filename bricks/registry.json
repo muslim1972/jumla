@@ -148,6 +148,9 @@
       "files": [
         "src/app/actions/buyer-orders-actions.ts",
         "src/features/orders/actions.ts",
+        "src/features/orders/actions/counter.ts",
+        "src/features/orders/components/counter-sale.tsx",
+        "scripts/storefront/04-counter-order.sql",
         "src/features/orders/actions/rating-actions.ts",
         "src/features/orders/components/archive-dialog.tsx",
         "src/features/orders/components/checkout-dialog.tsx",
