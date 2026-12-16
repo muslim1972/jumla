@@ -603,3 +603,11 @@ npm run build
   2. `src/features/cart/components/add-to-cart-button.tsx`: السماح بتفعيل زر الناقص عندما يكون المنتج في السلة (`inCartItem`) والكمية `1` ليصل إلى `0` ويحذف المادة تلقائياً.
   3. `src/app/(merchant)/dashboard/warehouses/page.tsx` و`src/features/warehouse/components/warehouse-hub.tsx`: جلب وعرض تبويبات المخزن الكاملة (`items`, `add`, `deductions`) لعامل المخزن مع إبقاء المؤشرات المالية محجوبة عنه.
   4. `src/app/(merchant)/dashboard/cashier/page.tsx` و`cashier-client.tsx`: جلب وعرض الفواتير بحالة `dispatched | approved | delivered` تلقائياً في شاشة القاصة لفتحها بنقرة واحدة.
+
+
+### [2026-12-16] DEC-57: إلزامية موقع تاجر التجزئة بالتسجيل، جلبه لطلبات التفعيل، وتقليص جدول الإدارة للهاتف
+- **الدافع:** عدم ظهور موقع المتقدمين المعلقين في لوحة الإدارة بسبب بقاء تحديد الموقع اختيارياً في التسجيل وعدم تمرير الإحداثيات من `auth.users` إلى واجهة الإدارة، مع اتساع جدول المستخدمين أفقياً على شاشات الهاتف.
+- **التنفيذ المعماري:**
+  1. `src/app/(auth)/register/register-client.tsx` و`src/app/(auth)/register/actions.ts`: جعل التقاط الموقع الجغرافي (`latitude`, `longitude`) إلزامياً لرتبة المشتري / تاجر التجزئة (`guest`) في الواجهة والخادم.
+  2. `src/app/(app)/admin/page.tsx`: جلب إحداثيات الموقع من `auth.users.user_metadata` للحسابات المعلقة عبر `supabaseAdmin.auth.admin.getUserById` عند غيابها في `profiles`، وتوثيق الترحيل الدائم في `scripts/add-profile-location.sql`.
+  3. `src/app/(app)/admin/admin-client.tsx`: إظهار رابط «موقع المتجر» أو إشعار «الموقع غير محدد» بوضوح في أول عمود، وتقصير زر التفعيل إلى «تفعيل» وشارة الحالة إلى «انتظار موافقة»، مع دمج عمود التاريخ داخل البطاقة على الهاتف لتقليص العرض ومنع التمرير الأفقي.

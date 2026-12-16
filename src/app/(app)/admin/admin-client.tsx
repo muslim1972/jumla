@@ -1385,7 +1385,7 @@ export function AdminClient({
               <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-600 shrink-0" />
                 <p className="leading-relaxed">
-                  هذه قائمة <strong>طلبات التسجيل الجديدة</strong> بانتظار موافقة الإدارة. يرجى مراجعة اسم المتقدم والمتجر ورقم هاتفه ثم النقر على <strong>تفعيل الحساب</strong> أو <strong>رفض</strong>.
+                  هذه قائمة <strong>طلبات التسجيل الجديدة</strong> بانتظار موافقة الإدارة. يرجى مراجعة اسم المتقدم والموقع ورقم هاتفه ثم النقر على <strong>تفعيل</strong> أو <strong>رفض</strong>.
                 </p>
               </div>
             )}
@@ -1400,12 +1400,12 @@ export function AdminClient({
               <div className="overflow-x-auto max-h-[500px] overflow-y-auto [scrollbar-width:thin] border border-border/60 rounded-xl">
                 <table className="w-full text-right border-collapse text-xs sm:text-sm">
                   <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur-xs">
-                    <tr className="border-b border-border text-muted-foreground text-xs">
-                      <th className="p-3 font-bold">الاسم ومعلومات الحساب</th>
-                      <th className="p-3 font-bold">تاريخ التسجيل</th>
-                      <th className="p-3 font-bold text-center">الرتبة / الصلاحية</th>
-                      <th className="p-3 font-bold text-center">حالة الحساب</th>
-                      <th className="p-3 font-bold text-center">إجراءات</th>
+                    <tr className="border-b border-border text-muted-foreground text-[11px] sm:text-xs">
+                      <th className="p-2 sm:p-3 font-bold">المستخدم والموقع</th>
+                      <th className="hidden sm:table-cell p-3 font-bold">تاريخ التسجيل</th>
+                      <th className="p-2 sm:p-3 font-bold text-center">الرتبة</th>
+                      <th className="p-2 sm:p-3 font-bold text-center">الحالة</th>
+                      <th className="p-2 sm:p-3 font-bold text-center">إجراءات</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -1419,14 +1419,14 @@ export function AdminClient({
                           "hover:bg-muted/10 transition-colors",
                           isPending ? "bg-amber-500/5" : ""
                         )}>
-                          <td className="p-3">
-                            <div className="font-black text-brand-blue dark:text-foreground">
+                          <td className="p-2 sm:p-3 align-top sm:align-middle">
+                            <div className="font-black text-brand-blue dark:text-foreground leading-tight">
                               {profile.full_name || "مستخدم مجهول"}
                             </div>
                             {profile.store_name && (
                               <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                                <Store className="w-3 h-3 text-brand-orange" />
-                                <span>{profile.store_name}</span>
+                                <Store className="w-3 h-3 text-brand-orange shrink-0" />
+                                <span className="truncate max-w-[120px] sm:max-w-none">{profile.store_name}</span>
                               </div>
                             )}
                             {profile.phone && (
@@ -1434,30 +1434,40 @@ export function AdminClient({
                                 {profile.phone}
                               </div>
                             )}
-                            {isPending && profile.latitude != null && profile.longitude != null && (
-                              <a
-                                href={`https://www.google.com/maps?q=${profile.latitude},${profile.longitude}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline mt-0.5"
-                                title="عرض الموقع الجغرافي على الخريطة للتحقق الميداني"
-                              >
-                                <MapPin className="w-3 h-3 shrink-0" />
-                                <span>موقع المتجر على الخريطة</span>
-                              </a>
+                            <div className="sm:hidden text-[10px] text-muted-foreground mt-0.5">
+                              {new Date(profile.created_at).toLocaleDateString("ar-IQ")}
+                            </div>
+                            {isPending && (
+                              profile.latitude != null && profile.longitude != null ? (
+                                <a
+                                  href={`https://www.google.com/maps?q=${profile.latitude},${profile.longitude}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded hover:underline mt-1"
+                                  title="عرض الموقع الجغرافي على الخريطة للتحقق الميداني"
+                                >
+                                  <MapPin className="w-3 h-3 shrink-0" />
+                                  <span>موقع المتجر</span>
+                                </a>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground mt-1">
+                                  <MapPin className="w-3 h-3 shrink-0 opacity-50" />
+                                  <span>الموقع غير محدد</span>
+                                </span>
+                              )
                             )}
                           </td>
-                          <td className="p-3 text-muted-foreground">{new Date(profile.created_at).toLocaleDateString("ar-IQ")}</td>
-                          <td className="p-3 text-center">
+                          <td className="hidden sm:table-cell p-3 text-muted-foreground">{new Date(profile.created_at).toLocaleDateString("ar-IQ")}</td>
+                          <td className="p-1.5 sm:p-3 text-center">
                             {isPending ? (
-                              <span className="inline-block px-2.5 py-1 rounded-md bg-muted text-foreground text-xs font-bold border border-border/60">
+                              <span className="inline-block px-2 py-0.5 rounded-md bg-muted text-foreground text-[11px] font-bold border border-border/60 whitespace-nowrap">
                                 {ROLE_LABELS[profile.role || "guest"] || "مشتري"}
                               </span>
                             ) : (
                               <select
                                 value={profile.role || "guest"}
                                 onChange={(e) => handleUpdateRole(profile.id, e.target.value)}
-                                className="bg-card border border-border/80 rounded-lg p-1 text-xs font-bold text-center text-foreground cursor-pointer focus:border-brand-orange outline-none w-[130px]"
+                                className="bg-card border border-border/80 rounded-lg p-1 text-xs font-bold text-center text-foreground cursor-pointer focus:border-brand-orange outline-none w-[110px] sm:w-[130px]"
                               >
                                 {Object.entries(ROLE_LABELS).map(([val, label]) => (
                                   <option key={val} value={val}>{label}</option>
@@ -1465,38 +1475,38 @@ export function AdminClient({
                               </select>
                             )}
                           </td>
-                          <td className="p-3 text-center">
+                          <td className="p-1.5 sm:p-3 text-center">
                             {isPending ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-[11px] font-bold animate-pulse">
-                                <Clock className="w-3 h-3" />
-                                بانتظار الموافقة
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-[10px] font-bold whitespace-nowrap">
+                                <Clock className="w-3 h-3 shrink-0" />
+                                انتظار موافقة
                               </span>
                             ) : isRejected ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-destructive/15 text-destructive border border-destructive/30 text-[11px] font-bold">
-                                <X className="w-3 h-3" />
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-destructive/15 text-destructive border border-destructive/30 text-[10px] font-bold whitespace-nowrap">
+                                <X className="w-3 h-3 shrink-0" />
                                 مرفوض
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 text-[11px] font-bold">
-                                <Check className="w-3 h-3" />
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-bold whitespace-nowrap">
+                                <Check className="w-3 h-3 shrink-0" />
                                 مفعّل
                               </span>
                             )}
                           </td>
-                          <td className="p-3 text-center">
-                            <div className="flex items-center justify-center gap-2 flex-wrap">
+                          <td className="p-1.5 sm:p-3 text-center">
+                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
                               {/* 1. الحسابات المعلقة بانتظار الموافقة: تفعيل أو رفض فقط لا غير (لا حظر ولا تفاصيل طلبات قديمة) */}
                               {isPending ? (
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5">
                                   <Button 
                                     size="sm"
                                     disabled={isProcessing}
                                     onClick={() => handleApproveUser(profile.id)}
-                                    className="h-8 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black gap-1.5 shadow-sm cursor-pointer"
+                                    className="h-7 px-2 sm:px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black gap-1 shadow-sm cursor-pointer w-full sm:w-auto"
                                     title="الموافقة وتفعيل الحساب"
                                   >
-                                    {isProcessing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                                    تفعيل الحساب
+                                    {isProcessing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                    تفعيل
                                   </Button>
                                   <Button 
                                     size="sm"
@@ -1506,10 +1516,10 @@ export function AdminClient({
                                       setRejectModalUser({ id: profile.id, name: profile.full_name || "المستخدم" })
                                       setRejectReason("")
                                     }}
-                                    className="h-8 px-3 text-xs font-bold gap-1 cursor-pointer"
+                                    className="h-7 px-2 sm:px-2.5 text-[11px] font-bold gap-1 cursor-pointer w-full sm:w-auto"
                                     title="رفض الطلب"
                                   >
-                                    <X className="w-3.5 h-3.5" />
+                                    <X className="w-3 h-3" />
                                     رفض
                                   </Button>
                                 </div>

@@ -55,6 +55,13 @@ export function RegisterClient({ message }: { message?: string }) {
       return
     }
     setPhoneError("")
+
+    // الموقع الجغرافي إلزامي لتاجر التجزئة (مشتري) للتحقق الميداني والتوصيل
+    if (role === "guest" && (latitude === null || longitude === null)) {
+      setLocationError("يرجى تحديد موقع المحل/المتجر أولاً (إلزامي لتاجر التجزئة).")
+      return
+    }
+    setLocationError("")
     setErrorMsg("")
 
     startTransition(async () => {
@@ -164,7 +171,7 @@ export function RegisterClient({ message }: { message?: string }) {
                   <SelectValue placeholder="اختر نوع الحساب" />
                 </SelectTrigger>
                 <SelectContent dir="rtl">
-                  <SelectItem value="guest">مشتري</SelectItem>
+                  <SelectItem value="guest">مشتري (تاجر تجزئة)</SelectItem>
                   <SelectItem value="merchant">تاجر</SelectItem>
                   <SelectItem value="member">عضو تطبيق</SelectItem>
                 </SelectContent>
@@ -174,12 +181,23 @@ export function RegisterClient({ message }: { message?: string }) {
             {/* Location Section */}
             {(role === "guest" || role === "merchant") && (
               <div className="space-y-2 pt-2 border-t mt-4">
-                <Label>الموقع الجغرافي للمتجر / البقالة (اختياري لكنه يسهل التوصيل)</Label>
+                <Label>
+                  الموقع الجغرافي للمحل / المتجر{" "}
+                  {role === "guest" ? (
+                    <span className="text-destructive font-bold">(إلزامي لتاجر التجزئة) *</span>
+                  ) : (
+                    <span className="text-muted-foreground font-normal">(اختياري لكنه يسهل التوصيل)</span>
+                  )}
+                </Label>
                 <div className="flex flex-col gap-2">
                   <Button
                     type="button"
                     variant={latitude ? "secondary" : "outline"}
-                    className="w-full gap-2 border-primary/20 hover:bg-primary/5"
+                    className={`w-full gap-2 ${
+                      role === "guest" && !latitude
+                        ? "border-brand-orange/60 hover:bg-brand-orange/5"
+                        : "border-primary/20 hover:bg-primary/5"
+                    }`}
                     onClick={handleGetLocation}
                     disabled={isLocating}
                   >
@@ -188,12 +206,15 @@ export function RegisterClient({ message }: { message?: string }) {
                     ) : (
                       <MapPin className={`w-4 h-4 ${latitude ? "text-emerald-500" : "text-brand-orange"}`} />
                     )}
-                    {latitude ? "تم تحديد الموقع بنجاح ✓" : "التقاط موقعي الحالي"}
+                    {latitude ? "تم تحديد الموقع بنجاح ✓" : "التقاط موقع المحل الحالي"}
                   </Button>
-                  {locationError && <p className="text-xs text-destructive">{locationError}</p>}
+                  {locationError && <p className="text-xs text-destructive font-medium">{locationError}</p>}
                 </div>
-                {latitude && longitude && (
+                {latitude != null && longitude != null && (
                   <>
+                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium" dir="ltr">
+                      {latitude.toFixed(5)}, {longitude.toFixed(5)}
+                    </p>
                     <input type="hidden" name="latitude" value={latitude} />
                     <input type="hidden" name="longitude" value={longitude} />
                   </>

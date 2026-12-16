@@ -1,4 +1,5 @@
 import { createClient } from "@/utils/supabase/server"
+import { supabaseAdmin } from "@/utils/supabase/admin"
 import { redirect } from "next/navigation"
 import { AdminClient } from "./admin-client"
 
@@ -55,7 +56,36 @@ export default async function AdminPage() {
       supabase.from("merchant_billings").select("amount_due, status").limit(500)
     ])
 
-    if (profileList) profiles = profileList
+    if (profileList) {
+      // جلب إحداثيات الموقع للحسابات المعلقة من بيانات التسجيل (auth.users metadata) عند غيابها في profiles
+      const pendingNeedCoords = profileList.filter(
+        (p: any) => p.approval_status === "pending" && (p.latitude == null || p.longitude == null)
+      )
+      if (pendingNeedCoords.length > 0 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+        const coordsMap = new Map<string, { latitude: number; longitude: number }>()
+        await Promise.all(
+          pendingNeedCoords.map(async (p: any) => {
+            try {
+              const { data: authData } = await supabaseAdmin.auth.admin.getUserById(p.id)
+              const meta = authData?.user?.user_metadata
+              const lat = meta?.latitude != null ? Number(meta.latitude) : NaN
+              const lng = meta?.longitude != null ? Number(meta.longitude) : NaN
+              if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                coordsMap.set(p.id, { latitude: lat, longitude: lng })
+              }
+            } catch {
+              // Ignore individual lookup failure
+            }
+          })
+        )
+        profiles = profileList.map((p: any) => {
+          const coords = coordsMap.get(p.id)
+          return coords ? { ...p, latitude: coords.latitude, longitude: coords.longitude } : p
+        })
+      } else {
+        profiles = profileList
+      }
+    }
     if (prodCount) productsCount = prodCount
     if (buyers) buyersCount = buyers
     if (merchants) merchantsCount = merchants

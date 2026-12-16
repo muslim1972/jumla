@@ -19,6 +19,14 @@ export async function signUp(formData: FormData): Promise<{ error?: string } | v
     return { error: "يرجى إدخال الاسم الكامل" }
   }
 
+  // الموقع الجغرافي إلزامي لتاجر التجزئة (guest) للتحقق الميداني
+  if (
+    role === "guest" &&
+    (latitude === null || longitude === null || Number.isNaN(latitude) || Number.isNaN(longitude))
+  ) {
+    return { error: "يرجى تحديد الموقع الجغرافي للمحل / المتجر لإتمام التسجيل." }
+  }
+
   // التسجيل برقم الهاتف: 11 رقماً تبدأ بـ07 (لا أكثر ولا أقل)
   const normalizedPhone = normalizeIrqiPhone(phone || "")
   const fakeEmail = phoneToEmail(phone || "")
