@@ -633,3 +633,10 @@ npm run build
   1. `src/features/orders/components/counter-sale.tsx`: استبدال `CounterSale` بمكونين معزولين: `FloatingCounterSale` (زر عائم مدمج بمحاذاة الجرس يفتح نافذة منبثقة على طبقة `z-[120]` مع حفظ المسودة عند الإغلاق بـ `X`، وتأجيل استعلام `counterCatalog` لحين فتح حقل البحث `searchOpen`، وعداد كميات `+` | رقم | `-` بدون أسهم، وإيصال تأكيد منبثق بعد الإصدار) و`DirectSalesHistory` (بطاقة أنيقة قابلة للطي لملف البيع المباشر).
   2. `src/app/(merchant)/layout.tsx`: تثبيت `FloatingCounterSale` في تخطيط التاجر لمن يملك صلاحية `sales` ليظهر في كافة تبويبات لوحة التاجر.
   3. `src/app/(merchant)/dashboard/orders/orders-client.tsx`: إزالة `CounterSale` من أعلى التبويبة وإدراج `DirectSalesHistory` أسفل أقسام الطلبات الواردة مع تحسين المسافات.
+
+### [2026-12-25] DEC-61: تثبيت اسم المُصدِر («أُصدرت من: فلان») وتأكيد تعميم الزر العائم لموظف المبيعات
+- **الدافع:** تأكيد توفر الزر العائم للفاتورة الحضورية بنفس التصميم في واجهة موظف المبيعات والتاجر على حد سواء، مع تثبيت وإظهار اسم الشخص الذي أصدر الفاتورة في القوائم والتفاصيل والمطبوعات والأرشيف.
+- **التنفيذ المعماري:**
+  1. `src/app/(merchant)/layout.tsx`: يغلف واجهتي التاجر وموظف المبيعات معاً؛ تم تمرير `issuerName` إلى `FloatingCounterSale` لمن يملك صلاحية `sales`.
+  2. `src/app/(merchant)/dashboard/orders/actions.ts` و`src/features/orders/actions/counter.ts` و`src/app/(merchant)/dashboard/archive/page.tsx`: جلب `counter_actor` وحل أسماء المُصدِرين باستعلام دُفعي واحد على `profiles` (وفق ضوابط OPS-05) لإرفاق `counter_issuer_name`.
+  3. `src/features/orders/components/counter-sale.tsx` و`src/app/(merchant)/dashboard/orders/orders-client.tsx` و`src/app/(merchant)/dashboard/archive/archive-client.tsx`: إظهار `أُصدرت من: <الاسم>` في نافذة الإصدار والإيصال وملف البيع المباشر وبطاقات الطلبات وتفاصيل الفاتورة ونسخة الطباعة والأرشيف.

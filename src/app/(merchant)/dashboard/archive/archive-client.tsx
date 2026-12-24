@@ -43,6 +43,7 @@ export function ArchiveClient({ initialOrders, merchantName }: { initialOrders: 
           <div class="info-row"><strong>رقم الفاتورة:</strong> ${order.invoice_number}</div>
           <div class="info-row"><strong>العنوان:</strong> ${order.address}</div>
           <div class="info-row"><strong>الهاتف:</strong> ${order.phone}</div>
+          ${order.counter_issuer_name ? `<div class="info-row"><strong>أُصدرت من:</strong> ${order.counter_issuer_name}</div>` : ''}
           ${order.delivery_worker_name ? `<div class="info-row"><strong>المندوب:</strong> ${order.delivery_worker_name}</div>` : ''}
           
           <table style="width: 100%">
@@ -193,6 +194,11 @@ function ArchiveOrderCard({ order, onPrint }: { order: any, onPrint: () => void 
             <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 px-1.5 py-0.2 rounded-full flex items-center gap-1 shrink-0">
               <CheckCircle className="w-3 h-3" /> مكتمل
             </span>
+            {order.counter_issuer_name && (
+              <span className="text-[10px] font-bold text-brand-orange bg-brand-orange/10 border border-brand-orange/25 px-1.5 py-0.2 rounded-full shrink-0">
+                أُصدرت من: {order.counter_issuer_name}
+              </span>
+            )}
           </div>
 
           {/* السطر الثاني: دمج العنوان الغامق مع رقم الهاتف في سطر واحد وإلغاء السطر الثالث */}

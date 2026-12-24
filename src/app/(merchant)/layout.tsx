@@ -107,7 +107,11 @@ export default async function MerchantLayout({
       <main className="flex-1 bg-muted/20 pt-1 sm:pt-2 pb-6">
         {children}
       </main>
-      {hasPermission(ctx, "sales") && <FloatingCounterSale />}
+      {hasPermission(ctx, "sales") && (
+        <FloatingCounterSale
+          issuerName={ctx.fullName || (ctx.isStaff ? "موظف المبيعات" : "التاجر")}
+        />
+      )}
     </div>
   )
 }

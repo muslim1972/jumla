@@ -31,7 +31,7 @@ const normalizeDigits = (val: string) =>
 const compactInput =
   "h-8 w-full min-w-0 rounded-lg border border-border/70 bg-background px-2.5 text-xs outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-brand-orange focus:ring-1 focus:ring-brand-orange/30 disabled:opacity-50"
 
-export function FloatingCounterSale() {
+export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [receipt, setReceipt] = useState<ReceiptState | null>(null)
@@ -201,6 +201,11 @@ export function FloatingCounterSale() {
                   <ReceiptText className="w-4 h-4" />
                 </span>
                 <h2 className="text-sm font-black text-foreground">فاتورة حضورية</h2>
+                {issuerName && (
+                  <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-bold truncate max-w-[140px]">
+                    المُصدِر: {issuerName}
+                  </span>
+                )}
                 {lines.length > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-brand-orange/15 text-brand-orange text-[10px] font-black tabular-nums">
                     {lines.length} بند
@@ -530,6 +535,7 @@ export function FloatingCounterSale() {
                   <h3 className="text-sm font-black">صدرت الفاتورة رقم {receipt.invoice}</h3>
                   <p className="text-[11px] text-muted-foreground">
                     {receipt.sent ? "وأُرسلت إلى المخزن" : "بانتظار موافقة المبيعات"}
+                    {issuerName && <span className="mr-1.5 font-bold text-foreground">· أُصدرت من: {issuerName}</span>}
                   </p>
                 </div>
               </div>
@@ -646,7 +652,12 @@ export function DirectSalesHistory() {
                       #{r.invoice_number} · {r.counter_name}
                       <span className="text-muted-foreground font-normal mr-1.5">{r.phone}</span>
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {r.counter_issuer_name && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-brand-orange/10 text-brand-orange text-[10px] font-bold">
+                          أُصدرت من: {r.counter_issuer_name}
+                        </span>
+                      )}
                       <span className="font-black tabular-nums text-foreground">{money(r.total_rounded)}</span>
                       <span className="px-1.5 py-0.5 rounded-md bg-muted text-[10px] font-bold text-muted-foreground">
                         {r.counter_handed_at
@@ -664,6 +675,7 @@ export function DirectSalesHistory() {
                   <div className="px-3 pb-2.5 pt-1 text-[11px] text-muted-foreground space-y-1 bg-muted/20 border-t border-border/40">
                     <p>
                       {r.store_name} · {new Date(r.created_at).toLocaleString("ar-IQ")}
+                      {r.counter_issuer_name && <span className="mr-1.5 font-bold text-foreground">· أُصدرت من: {r.counter_issuer_name}</span>}
                     </p>
                     {r.order_items.map((i, index) => (
                       <p key={index} className="text-foreground/90 tabular-nums">

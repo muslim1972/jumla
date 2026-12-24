@@ -517,6 +517,11 @@ function OrderCard({ order, isApproved, isDelivered, isCancellation, isPreparing
               )}>
                 {order.counter_name && <strong className="text-brand-orange">حضوري · {order.counter_name} · </strong>}{order.store_name}
               </h3>
+              {order.counter_issuer_name && (
+                <p className="text-[10px] font-bold text-brand-orange/90 truncate mt-0.5">
+                  أُصدرت من: {order.counter_issuer_name}
+                </p>
+              )}
               <p className="text-[9px] sm:text-[10px] text-muted-foreground font-mono mt-0.5 truncate flex items-center gap-1" dir="ltr">
                 <Clock className="w-2.5 h-2.5 shrink-0" />
                 {new Date(order.created_at).toLocaleString('ar-IQ', {
@@ -690,6 +695,11 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, war
              </div>
 
              {/* حالة الطلب الإضافية */}
+             {order.counter_issuer_name && (
+               <div className="flex items-center gap-2 text-xs font-bold text-brand-orange bg-brand-orange/10 px-3 py-2 rounded-lg border border-brand-orange/25">
+                 <span>أُصدرت من: {order.counter_issuer_name}</span>
+               </div>
+             )}
              {isDelivered && order.delivery_worker_name && (
                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-red-600 bg-red-100 p-2.5 sm:p-3 rounded-lg border border-red-200">
                  <CheckCircle className="w-4 h-4 shrink-0" />
@@ -1029,6 +1039,7 @@ function handlePrintOrder(order: any, dateStr: string, deliveryDateStr?: string)
         <div class="info-item"><span class="info-label">الاسم: </span><span class="info-value">${order.store_name}</span></div>
         <div class="info-item"><span class="info-label">الهاتف: </span><span class="info-value" dir="ltr">${order.phone}</span></div>
         <div class="info-item" style="grid-column:span 2;"><span class="info-label">العنوان: </span><span class="info-value">${order.address}</span></div>
+        ${order.counter_issuer_name ? `<div class="info-item" style="grid-column:span 2;"><span class="info-label">أُصدرت من: </span><span class="info-value">${order.counter_issuer_name}</span></div>` : ''}
         ${order.delivery_worker_name && (order.status === 'delivered' || order.status === 'completed') ? `<div class="info-item" style="grid-column:span 2; background:#ecfdf5; border:1px solid #a7f3d0;"><span class="info-label" style="color:#047857">تم التوصيل بواسطة: </span><span class="info-value" style="color:#059669">${order.delivery_worker_name}</span></div>` : ''}
         ${deliveryDateStr ? `<div class="info-item" style="grid-column:span 2;"><span class="info-label">تاريخ التسليم: </span><span class="info-value" dir="ltr">${deliveryDateStr}</span></div>` : ''}
       </div>

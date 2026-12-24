@@ -45,10 +45,31 @@ export async function matchCounterBuyer(name:string,phone:string,store:string) {
 export async function directSales(phone:string) {
   const ctx=await seller()
   if(!ctx || (phone && !/^07\d{9}$/.test(phone))) return null
-  let q=supabaseAdmin.from("orders").select("invoice_number,counter_name,phone,store_name,status,total_rounded,counter_handed_at,created_at,order_items(product_name,quantity,unit_type,product_price)")
+  let q=supabaseAdmin.from("orders").select("invoice_number,counter_name,counter_actor,phone,store_name,status,total_rounded,counter_handed_at,created_at,order_items(product_name,quantity,unit_type,product_price)")
     .eq("merchant_id",ctx.merchantId).not("counter_actor","is",null)
   if(phone) q=q.eq("phone",phone)
-  return (await q.order("created_at",{ascending:false}).limit(50)).data
+  const { data, error } = await q.order("created_at",{ascending:false}).limit(50)
+  if (error || !data) return null
+  const actorIds = Array.from(
+    new Set(data.map((r) => r.counter_actor).filter((id): id is string => Boolean(id)))
+  )
+  const actorMap = new Map<string, string>()
+  if (actorIds.length > 0) {
+    const { data: actors } = await supabaseAdmin
+      .from("profiles")
+      .select("id, full_name, role")
+      .in("id", actorIds)
+    for (const actor of actors || []) {
+      actorMap.set(
+        actor.id,
+        actor.full_name || (actor.role === "merchant_staff" ? "موظف مبيعات" : "التاجر")
+      )
+    }
+  }
+  return data.map((r) => ({
+    ...r,
+    counter_issuer_name: r.counter_actor ? (actorMap.get(r.counter_actor) ?? null) : null,
+  }))
 }
 
 export async function issueCounterOrder(key:string, name:string, phone:string,store:string,buyer:string|null,preview:boolean,

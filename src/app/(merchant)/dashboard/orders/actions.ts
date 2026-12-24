@@ -28,6 +28,7 @@ export async function getMerchantOrders() {
       id,
       store_name,
       counter_name,
+      counter_actor,
       address,
       phone,
       total_rounded,
@@ -61,7 +62,29 @@ export async function getMerchantOrders() {
     return { error: error.message }
   }
 
-  return { orders }
+  const actorIds = Array.from(
+    new Set((orders || []).map((o) => o.counter_actor).filter((id): id is string => Boolean(id)))
+  )
+  const actorMap = new Map<string, string>()
+  if (actorIds.length > 0) {
+    const { data: actors } = await supabaseAdmin
+      .from("profiles")
+      .select("id, full_name, role")
+      .in("id", actorIds)
+    for (const actor of actors || []) {
+      actorMap.set(
+        actor.id,
+        actor.full_name || (actor.role === "merchant_staff" ? "موظف مبيعات" : "التاجر")
+      )
+    }
+  }
+
+  return {
+    orders: (orders || []).map((o) => ({
+      ...o,
+      counter_issuer_name: o.counter_actor ? (actorMap.get(o.counter_actor) ?? null) : null,
+    })),
+  }
 }
 
 // 2. الموافقة على الطلب وتجهيزه — ومع تفعيل وحدة المخازن: يُرسل للمخزن كقائمة تجهيز
