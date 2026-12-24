@@ -357,9 +357,9 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
   }, [data.logs, logSearch])
 
   return (
-    <div dir="rtl" className="container mx-auto px-3 sm:px-4 pt-16 pb-24 max-w-6xl space-y-4">
+    <div dir="rtl" className="container mx-auto px-3 sm:px-4 pt-12 sm:pt-14 pb-12 max-w-6xl space-y-3">
       {/* الترويسة */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card p-3.5 sm:p-4 shadow-2xs">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-border/70 bg-card p-3 sm:p-3.5 shadow-2xs">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-brand-orange/15 text-brand-orange flex items-center justify-center shrink-0">
             <Headphones className="w-5 h-5" />
@@ -399,44 +399,27 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
         </div>
       </header>
 
-      {/* تنبيه الترحيل إن لم يُطبّق بعد على السحابة */}
-      {data.migrationPending && (
-        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div>
-            <b>تنبيه تهيئة قاعدة البيانات:</b> متابعة الطلبات وتعديل الطلبات المعلقة وإشعارات التجار تعمل الآن، ولحفظ تذاكر المشاكل وسجل عمليات الدعم بشكل دائم يرجى تشغيل ملف{" "}
-            <code className="px-1.5 py-0.5 rounded bg-background/80 font-mono text-[11px]" dir="ltr">
-              scripts/support/01-support-operations.sql
-            </code>{" "}
-            في Supabase SQL Editor.
-          </div>
-        </div>
-      )}
-
-      {/* بطاقات المؤشرات الأربع */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+      {/* بطاقات المؤشرات الأربع المدمجة */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <button
           type="button"
           onClick={() => {
             setActiveTab("orders")
             setOrderFilter("new")
           }}
-          className="text-right rounded-2xl border border-amber-500/30 bg-card hover:border-amber-500/60 p-3 sm:p-4 transition-all shadow-2xs"
+          className="text-right rounded-xl border border-amber-500/30 bg-card hover:border-amber-500/60 px-3 py-2 transition-all shadow-2xs"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-muted-foreground">الطلبات الجديدة</span>
-            <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600">
-              <Clock className="w-4 h-4" />
+            <span className="text-lg sm:text-xl font-black text-foreground tabular-nums">
+              {data.kpis.newOrders}
             </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-foreground mt-1.5 tabular-nums">
-            {data.kpis.newOrders}
+          <div className="text-[10px] font-bold text-red-600 dark:text-red-400 mt-1">
+            {data.kpis.delayedOrders > 0
+              ? `منها ${data.kpis.delayedOrders} متأخرة (لم يرد التاجر)`
+              : "لا توجد طلبات متأخرة"}
           </div>
-          {data.kpis.delayedOrders > 0 && (
-            <div className="text-[11px] font-bold text-red-600 dark:text-red-400 mt-1">
-              منها {data.kpis.delayedOrders} متأخرة (لم يرد التاجر)
-            </div>
-          )}
         </button>
 
         <button
@@ -445,35 +428,29 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
             setActiveTab("orders")
             setOrderFilter("in_progress")
           }}
-          className="text-right rounded-2xl border border-sky-500/30 bg-card hover:border-sky-500/60 p-3 sm:p-4 transition-all shadow-2xs"
+          className="text-right rounded-xl border border-sky-500/30 bg-card hover:border-sky-500/60 px-3 py-2 transition-all shadow-2xs"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-muted-foreground">طلبات قيد المتابعة</span>
-            <span className="p-1.5 rounded-lg bg-sky-500/15 text-sky-600">
-              <Package className="w-4 h-4" />
+            <span className="text-lg sm:text-xl font-black text-foreground tabular-nums">
+              {data.kpis.inProgressOrders}
             </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-foreground mt-1.5 tabular-nums">
-            {data.kpis.inProgressOrders}
-          </div>
-          <div className="text-[11px] text-muted-foreground mt-1">تجهيز وشحن وتوصيل</div>
+          <div className="text-[10px] text-muted-foreground mt-1">تجهيز وشحن وتوصيل</div>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("tickets")}
-          className="text-right rounded-2xl border border-red-500/30 bg-card hover:border-red-500/60 p-3 sm:p-4 transition-all shadow-2xs"
+          className="text-right rounded-xl border border-red-500/30 bg-card hover:border-red-500/60 px-3 py-2 transition-all shadow-2xs"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-muted-foreground">مشاكل مفتوحة</span>
-            <span className="p-1.5 rounded-lg bg-red-500/15 text-red-600">
-              <AlertTriangle className="w-4 h-4" />
+            <span className="text-lg sm:text-xl font-black text-foreground tabular-nums">
+              {data.kpis.openTickets}
             </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-foreground mt-1.5 tabular-nums">
-            {data.kpis.openTickets}
-          </div>
-          <div className="text-[11px] text-muted-foreground mt-1">بلاغات الماركتات والتجار</div>
+          <div className="text-[10px] text-muted-foreground mt-1">بلاغات الماركتات والتجار</div>
         </button>
 
         <button
@@ -482,18 +459,15 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
             setActiveTab("orders")
             setOrderFilter("completed")
           }}
-          className="text-right rounded-2xl border border-emerald-500/30 bg-card hover:border-emerald-500/60 p-3 sm:p-4 transition-all shadow-2xs"
+          className="text-right rounded-xl border border-emerald-500/30 bg-card hover:border-emerald-500/60 px-3 py-2 transition-all shadow-2xs"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-muted-foreground">طلبات مكتملة</span>
-            <span className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-600">
-              <CheckCircle2 className="w-4 h-4" />
+            <span className="text-lg sm:text-xl font-black text-foreground tabular-nums">
+              {data.kpis.completedOrders}
             </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-foreground mt-1.5 tabular-nums">
-            {data.kpis.completedOrders}
-          </div>
-          <div className="text-[11px] text-muted-foreground mt-1">تم التسليم والتحاسب</div>
+          <div className="text-[10px] text-muted-foreground mt-1">تم التسليم والتحاسب</div>
         </button>
       </section>
 
@@ -601,7 +575,7 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
               لا توجد طلبات مطابقة للتصفية الحالية.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {filteredOrders.map((order) => {
                 const st = STATUS_META[order.status] || {
                   label: order.status,
@@ -616,64 +590,49 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                   <div
                     key={order.id}
                     className={cn(
-                      "rounded-2xl border bg-card p-3.5 space-y-2.5 shadow-2xs transition-all",
-                      order.is_delayed ? "border-red-500/50" : "border-border/70"
+                      "rounded-xl border bg-card p-2.5 space-y-2 shadow-2xs transition-all",
+                      order.is_delayed ? "border-red-500/45" : "border-border/70"
                     )}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-black text-brand-orange tabular-nums">
-                            #{String(order.invoice_number).padStart(5, "0")}
+                    {/* السطر الأول: الرقم + الحالة + التأخر | الإجمالي وعدد المواد */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span className="text-xs sm:text-sm font-black text-brand-orange tabular-nums">
+                          #{String(order.invoice_number).padStart(5, "0")}
+                        </span>
+                        <span className={cn("px-1.5 py-0.5 rounded-full text-[10px] font-bold border", st.cls)}>
+                          {st.label}
+                        </span>
+                        {order.is_delayed && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-red-600 text-white">
+                            متأخر {formatTimeAgo(order.minutes_since_created)}
                           </span>
-                          <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-bold border", st.cls)}>
-                            {st.label}
-                          </span>
-                          {order.is_delayed && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-600 text-white animate-pulse">
-                              متأخر {formatTimeAgo(order.minutes_since_created)} · لم يرد التاجر
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground mt-1">
-                          {new Date(order.created_at).toLocaleString("ar-IQ", { dateStyle: "short", timeStyle: "short" })} ·{" "}
-                          {formatTimeAgo(order.minutes_since_created)}
-                        </div>
+                        )}
                       </div>
-                      <div className="text-left shrink-0">
-                        <div className="text-sm font-black text-foreground tabular-nums">{money(order.total_rounded)}</div>
-                        <div className="text-[10px] text-muted-foreground">{order.items.length} مادة</div>
+                      <div className="flex items-baseline gap-1.5 shrink-0">
+                        <span className="text-xs sm:text-sm font-black text-foreground tabular-nums">
+                          {money(order.total_rounded)}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground">({order.items.length} مواد)</span>
                       </div>
                     </div>
 
-                    {/* شريط تقدم مراحل الطلب */}
-                    {st.step > 0 && (
-                      <div className="grid grid-cols-4 gap-1">
-                        {[1, 2, 3, 4].map((s) => (
-                          <div
-                            key={s}
-                            className={cn(
-                              "h-1.5 rounded-full",
-                              s <= st.step ? "bg-brand-orange" : "bg-muted"
-                            )}
-                          />
-                        ))}
-                      </div>
-                    )}
-
-                    {/* بيانات الماركت والتاجر مع أزرار التواصل المباشر */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-xl bg-muted/35 p-2 space-y-1">
-                        <div className="text-[10px] font-bold text-muted-foreground">الماركت / المشتري</div>
-                        <div className="font-bold truncate text-foreground">{order.buyer_name}</div>
-                        <div className="flex items-center gap-1.5 pt-0.5">
+                    {/* السطر الثاني: صف أفقي مدمج للمشتري والتاجر مع أيقونات اتصال وواتساب */}
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      <div className="rounded-lg bg-muted/35 px-2 py-1.5 flex items-center justify-between gap-1 min-w-0">
+                        <div className="min-w-0">
+                          <span className="text-[9px] font-bold text-muted-foreground block leading-none">المشتري</span>
+                          <span className="font-bold truncate block text-foreground mt-0.5">{order.buyer_name}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
                           {(order.buyer_phone || order.phone) && (
                             <a
                               href={`tel:${order.buyer_phone || order.phone}`}
-                              className="px-2 py-0.5 rounded-md bg-background border border-border/70 text-[10px] font-bold flex items-center gap-1 hover:bg-muted"
+                              title="اتصال بالمشتري"
+                              aria-label="اتصال بالمشتري"
+                              className="w-6 h-6 rounded-md bg-background border border-border/70 flex items-center justify-center hover:bg-muted"
                             >
                               <Phone className="w-3 h-3 text-brand-blue" />
-                              اتصال
                             </a>
                           )}
                           {buyerWa && (
@@ -681,26 +640,30 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                               href={buyerWa}
                               target="_blank"
                               rel="noreferrer"
-                              className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold flex items-center gap-1 hover:bg-emerald-500/20"
+                              title="واتساب المشتري"
+                              aria-label="واتساب المشتري"
+                              className="w-6 h-6 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center hover:bg-emerald-500/20"
                             >
                               <MessageCircle className="w-3 h-3" />
-                              واتساب
                             </a>
                           )}
                         </div>
                       </div>
 
-                      <div className="rounded-xl bg-muted/35 p-2 space-y-1">
-                        <div className="text-[10px] font-bold text-muted-foreground">التاجر المورّد</div>
-                        <div className="font-bold truncate text-brand-orange">{order.merchant_name}</div>
-                        <div className="flex items-center gap-1.5 pt-0.5">
+                      <div className="rounded-lg bg-muted/35 px-2 py-1.5 flex items-center justify-between gap-1 min-w-0">
+                        <div className="min-w-0">
+                          <span className="text-[9px] font-bold text-muted-foreground block leading-none">التاجر</span>
+                          <span className="font-bold truncate block text-brand-orange mt-0.5">{order.merchant_name}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
                           {order.merchant_phone && (
                             <a
                               href={`tel:${order.merchant_phone}`}
-                              className="px-2 py-0.5 rounded-md bg-background border border-border/70 text-[10px] font-bold flex items-center gap-1 hover:bg-muted"
+                              title="اتصال بالتاجر"
+                              aria-label="اتصال بالتاجر"
+                              className="w-6 h-6 rounded-md bg-background border border-border/70 flex items-center justify-center hover:bg-muted"
                             >
                               <Phone className="w-3 h-3 text-brand-blue" />
-                              اتصال
                             </a>
                           )}
                           {merchantWa && (
@@ -708,10 +671,11 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                               href={merchantWa}
                               target="_blank"
                               rel="noreferrer"
-                              className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold flex items-center gap-1 hover:bg-emerald-500/20"
+                              title="واتساب التاجر"
+                              aria-label="واتساب التاجر"
+                              className="w-6 h-6 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center hover:bg-emerald-500/20"
                             >
                               <MessageCircle className="w-3 h-3" />
-                              واتساب
                             </a>
                           )}
                         </div>
@@ -719,16 +683,16 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                     </div>
 
                     {order.support_notes && (
-                      <div className="rounded-lg bg-sky-500/10 border border-sky-500/25 px-2.5 py-1.5 text-[11px] text-sky-800 dark:text-sky-200">
+                      <div className="rounded-lg bg-sky-500/10 border border-sky-500/25 px-2 py-1 text-[10px] text-sky-800 dark:text-sky-200 truncate">
                         <b>ملاحظة الدعم:</b> {order.support_notes}
                       </div>
                     )}
 
                     {/* مواد الطلب */}
                     {expanded && (
-                      <div className="rounded-xl border border-border/60 bg-background divide-y divide-border/50 text-[11px]">
+                      <div className="rounded-lg border border-border/60 bg-background divide-y divide-border/50 text-[11px]">
                         {order.items.map((it) => (
-                          <div key={it.id} className="px-2.5 py-1.5 flex items-center justify-between gap-2">
+                          <div key={it.id} className="px-2.5 py-1 flex items-center justify-between gap-2">
                             <span className="truncate font-medium">
                               {it.product_name} · {it.quantity} {it.unit_type}
                             </span>
@@ -740,34 +704,39 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                       </div>
                     )}
 
-                    {/* أزرار التدخل */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/50">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedOrderId(expanded ? null : order.id)}
-                        className="text-[11px] font-bold text-muted-foreground hover:text-foreground"
-                      >
-                        {expanded ? "إخفاء المواد" : `عرض المواد (${order.items.length})`}
-                      </button>
+                    {/* السطر الثالث: التاريخ + عرض المواد | أزرار الإجراء المدمجة */}
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/50">
+                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground min-w-0">
+                        <span className="truncate">
+                          {new Date(order.created_at).toLocaleString("ar-IQ", { dateStyle: "short", timeStyle: "short" })}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedOrderId(expanded ? null : order.id)}
+                          className="font-bold text-foreground/80 hover:text-foreground shrink-0 underline-offset-2 hover:underline"
+                        >
+                          {expanded ? "إخفاء" : "عرض المواد"}
+                        </button>
+                      </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1 shrink-0">
                         {!["completed", "cancelled", "rejected"].includes(order.status) && (
                           <button
                             type="button"
                             onClick={() => initInterventionForOrder(order)}
-                            className="h-7 px-2.5 rounded-lg bg-brand-orange text-white text-[11px] font-bold flex items-center gap-1 hover:bg-brand-orange/90"
+                            className="h-6 px-2 rounded-md bg-brand-orange text-white text-[10px] font-bold flex items-center gap-1 hover:bg-brand-orange/90"
                           >
                             <FileEdit className="w-3 h-3" />
-                            تعديل الطلب
+                            تعديل
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => openTicketForOrder(order)}
-                          className="h-7 px-2.5 rounded-lg border border-border/70 bg-background hover:bg-muted text-[11px] font-bold flex items-center gap-1"
+                          className="h-6 px-2 rounded-md border border-border/70 bg-background hover:bg-muted text-[10px] font-bold flex items-center gap-1"
                         >
                           <AlertTriangle className="w-3 h-3 text-amber-600" />
-                          تسجيل مشكلة
+                          مشكلة
                         </button>
                       </div>
                     </div>
