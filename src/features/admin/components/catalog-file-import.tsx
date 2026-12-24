@@ -17,6 +17,21 @@ interface PreviewRow {
   name: string
   description: string | null
   barcode: string | null
+  unit: string | null
+  price: number | null
+}
+
+function parseOptionalPrice(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw >= 0 ? Math.round(raw * 100) / 100 : null
+  }
+  const normalized = String(raw ?? "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+    .replace(/[,،\s]/g, "")
+    .replace(/[^\d.]/g, "")
+  if (!normalized) return null
+  const num = Number(normalized)
+  return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) / 100 : null
 }
 
 export function CatalogFileImport({ categories: _categories }: CatalogFileImportProps) {
@@ -27,6 +42,8 @@ export function CatalogFileImport({ categories: _categories }: CatalogFileImport
     name: "",
     description: "",
     barcode: "",
+    unit: "",
+    price: "",
   })
   const [report, setReport] = useState<{ total: number; valid: number; duplicates: number } | null>(null)
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([])
@@ -63,12 +80,14 @@ export function CatalogFileImport({ categories: _categories }: CatalogFileImport
           )
           setData(nonEmptyRows)
 
-          const newMapping = { name: "", description: "", barcode: "" }
+          const newMapping = { name: "", description: "", barcode: "", unit: "", price: "" }
           parsedHeaders.forEach((h) => {
             const lower = h.toLowerCase()
             if (!newMapping.name && (lower.includes("اسم") || lower.includes("name"))) newMapping.name = h
             if (!newMapping.description && (lower.includes("وصف") || lower.includes("desc"))) newMapping.description = h
             if (!newMapping.barcode && (lower.includes("باركود") || lower.includes("barcode") || lower.includes("رمز"))) newMapping.barcode = h
+            if (!newMapping.unit && (lower.includes("وحدة") || lower.includes("وحده") || lower.includes("الوحد") || lower.includes("unit") || lower.includes("قياس"))) newMapping.unit = h
+            if (!newMapping.price && (lower.includes("سعر") || lower.includes("السعر") || lower.includes("price") || lower.includes("ثمن"))) newMapping.price = h
           })
           setMapping(newMapping)
         }
@@ -95,11 +114,15 @@ export function CatalogFileImport({ categories: _categories }: CatalogFileImport
         if (!name) return
         const descRaw = mapping.description ? String(row[mapping.description] ?? "").trim() : ""
         const barcodeRaw = mapping.barcode ? String(row[mapping.barcode] ?? "").trim() : ""
+        const unitRaw = mapping.unit ? String(row[mapping.unit] ?? "").trim() : ""
+        const priceVal = mapping.price ? parseOptionalPrice(row[mapping.price]) : null
         extracted.push({
           id: `row-${idx}`,
           name,
           description: descRaw || null,
           barcode: barcodeRaw || null,
+          unit: unitRaw || null,
+          price: priceVal,
         })
       })
 
@@ -150,6 +173,8 @@ export function CatalogFileImport({ categories: _categories }: CatalogFileImport
           name: r.name,
           description: r.description,
           barcode: r.barcode,
+          unit: r.unit,
+          price: r.price,
         }))
       )
       if (!result.success) {
@@ -167,6 +192,8 @@ export function CatalogFileImport({ categories: _categories }: CatalogFileImport
     { key: "name", label: "اسم المادة", required: true },
     { key: "description", label: "الوصف", required: false },
     { key: "barcode", label: "الباركود", required: false },
+    { key: "unit", label: "الوحدة", required: false },
+    { key: "price", label: "السعر", required: false },
   ]
 
   const isReadyToImport = report !== null
@@ -256,10 +283,10 @@ export function CatalogFileImport({ categories: _categories }: CatalogFileImport
                       }}
                     >
                       <SelectTrigger size="sm" className="w-[170px] h-7 text-xs bg-background">
-                        <SelectValue placeholder="اختر عمود الملف" />
+                        <SelectValue placeholder={col.required ? "اختر عمود الملف" : "تجاهل / تجاوز"} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">-- لا يوجد --</SelectItem>
+                        <SelectItem value="">{col.required ? "-- اختر عموداً --" : "-- تجاهل / تجاوز --"}</SelectItem>
                         {headers.map((h) => (
                           <SelectItem key={h} value={h} className="text-xs">{h}</SelectItem>
                         ))}
@@ -327,6 +354,16 @@ export function CatalogFileImport({ categories: _categories }: CatalogFileImport
                       {row.description && (
                         <span className="text-[11px] text-muted-foreground truncate hidden sm:inline">
                           — {row.description}
+                        </span>
+                      )}
+                      {row.unit && (
+                        <span className="text-[10px] font-bold text-brand-blue bg-brand-blue/10 px-1.5 py-0.5 rounded shrink-0">
+                          {row.unit}
+                        </span>
+                      )}
+                      {row.price !== null && (
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded tabular-nums shrink-0">
+                          {row.price.toLocaleString("en-US")} د.ع
                         </span>
                       )}
                       {row.barcode && (

@@ -327,7 +327,13 @@ export async function checkExternalProductRows(rows: { name: string; description
 }
 
 export async function importExternalProductRows(
-  rows: { name: string; description: string | null; barcode: string | null }[]
+  rows: {
+    name: string
+    description: string | null
+    barcode: string | null
+    unit?: string | null
+    price?: number | null
+  }[]
 ) {
   const auth = await requireAdmin()
   if (auth.error || !auth.user) return { success: false as const, error: auth.error }
@@ -354,7 +360,7 @@ export async function importExternalProductRows(
     name: string
     description: string | null
     barcode: string | null
-    units: never[]
+    units: { type: string; multiplier_to_base: number }[]
     unit_conversions: never[]
     base_price: number
   }[] = []
@@ -382,13 +388,20 @@ export async function importExternalProductRows(
         ? rawBarcode
         : null
 
+    const cleanUnit = cleanText(row?.unit)?.slice(0, 50) || null
+    const units = cleanUnit ? [{ type: cleanUnit, multiplier_to_base: 1 }] : []
+    const parsedPrice =
+      typeof row?.price === "number" && Number.isFinite(row.price) && row.price >= 0 && row.price <= 999_999_999
+        ? Math.round(row.price * 100) / 100
+        : 0
+
     toInsert.push({
       name,
       description,
       barcode,
-      units: [],
+      units,
       unit_conversions: [],
-      base_price: 0,
+      base_price: parsedPrice,
     })
   }
 

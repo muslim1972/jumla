@@ -640,3 +640,9 @@ npm run build
   1. `src/app/(merchant)/layout.tsx`: يغلف واجهتي التاجر وموظف المبيعات معاً؛ تم تمرير `issuerName` إلى `FloatingCounterSale` لمن يملك صلاحية `sales`.
   2. `src/app/(merchant)/dashboard/orders/actions.ts` و`src/features/orders/actions/counter.ts` و`src/app/(merchant)/dashboard/archive/page.tsx`: جلب `counter_actor` وحل أسماء المُصدِرين باستعلام دُفعي واحد على `profiles` (وفق ضوابط OPS-05) لإرفاق `counter_issuer_name`.
   3. `src/features/orders/components/counter-sale.tsx` و`src/app/(merchant)/dashboard/orders/orders-client.tsx` و`src/app/(merchant)/dashboard/archive/archive-client.tsx`: إظهار `أُصدرت من: <الاسم>` في نافذة الإصدار والإيصال وملف البيع المباشر وبطاقات الطلبات وتفاصيل الفاتورة ونسخة الطباعة والأرشيف.
+
+### [2026-12-25] DEC-62: إضافة عمودي «الوحدة» و«السعر» إلى استيراد الكتالوج من ملف Excel
+- **الدافع:** تمكين المدير عند استيراد ملف Excel من ربط 5 أعمدة (اسم المادة، الوصف، الباركود، الوحدة، السعر) مع خيار «تجاهل / تجاوز» للحقول غير المتوفرة في الملف.
+- **التنفيذ المعماري:**
+  1. `src/features/admin/actions/catalog-import-actions.ts`: توسيع `importExternalProductRows` لتقبل `unit` و`price` اختيارياً، وتخزين الوحدة في `master_products.units` بصيغة `[{ type, multiplier_to_base: 1 }]` والسعر المرجعي في `master_products.base_price` (أو `0` عند التجاوز).
+  2. `src/features/admin/components/catalog-file-import.tsx`: توسيع أعمدة قاعدة البيانات إلى 5 أعمدة مع الكشف التلقائي لأعمدة الوحدة والسعر، وإتاحة خيار `-- تجاهل / تجاوز --`، وعرض شارات الوحدة والسعر في معاينة القيود.
