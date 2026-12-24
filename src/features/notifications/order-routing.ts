@@ -58,7 +58,11 @@ export function getNotificationHref(
     case "المندوب استلم القائمة":
     case "تم التوصيل!":
     case "تعديل طلب":
+    case "تعديل طلب من الدعم الفني":
+    case "طلب موافقة على تعديل فاتورة":
       return getOrderHref("/dashboard/orders", message, orderId, "/dashboard/orders")
+    case "تصعيد مشكلة من الدعم الفني":
+      return "/admin"
     case "تم تجهيز طلبك!":
     case "طلبك قيد التجهيز":
     case "تم التوصيل بنجاح!":

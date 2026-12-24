@@ -646,3 +646,11 @@ npm run build
 - **التنفيذ المعماري:**
   1. `src/features/admin/actions/catalog-import-actions.ts`: توسيع `importExternalProductRows` لتقبل `unit` و`price` اختيارياً، وتخزين الوحدة في `master_products.units` بصيغة `[{ type, multiplier_to_base: 1 }]` والسعر المرجعي في `master_products.base_price` (أو `0` عند التجاوز).
   2. `src/features/admin/components/catalog-file-import.tsx`: توسيع أعمدة قاعدة البيانات إلى 5 أعمدة مع الكشف التلقائي لأعمدة الوحدة والسعر، وإتاحة خيار `-- تجاهل / تجاوز --`، وعرض شارات الوحدة والسعر في معاينة القيود.
+
+### [2026-12-25] DEC-63: إعادة تصميم منظومة موظف الدعم الفني (مركز عمليات متكامل + تدخل بالطلبات + تذاكر + سجل عمليات)
+- **الدافع:** تطوير واجهة موظف الدعم القديمة لتصبح مركز عمليات حديث متكامل يربط الطلبات والتجار والماركتات بتذاكر المشاكل وسجل تدقيق غير قابل للتعديل مع سحب صلاحيات حذف الطلبات أو تعديل أسعار التجار.
+- **التنفيذ المعماري (بإقرار مجلس المداولة الخماسية):**
+  1. `scripts/support/01-support-operations.sql`: إضافة `orders.support_notes` وإنشاء جدولي `support_tickets` و`support_operation_logs` غير القابل للتعديل، مع سياسات RLS وسحب صلاحيات `Support can delete orders` و`Support can update/delete products`.
+  2. `src/features/support/types.ts` و`src/features/support/actions.ts`: إجراءات خادم محمية بدور `support | call_center | admin` لقراءة جميع الطلبات مع تصفية لكل تاجر ورصد التأخر (> 30 دقيقة دون رد)، وتدخلات الطلبات (إضافة مادة بسعر التاجر الحقيقي، حذف، تعديل كمية وملاحظات) بنمط ثنائي (مباشر للمعلق `pending`، وطلب موافقة التاجر للفاتورة المعتمدة) مع سبب إلزامي ولقطة قبل/بعد وإشعار فوري للتاجر، وإدارة التذاكر والتصعيد للإدارة.
+  3. `src/features/support/components/support-console.tsx` و`src/app/(app)/support/page.tsx`: لوحة قيادة حديثة بـ 4 بطاقات مؤشرات و4 أقسام رئيسية (متابعة الطلبات، تعديل الطلبات والفواتير، المشاكل والشكاوى، سجل العمليات) مع تدرج مرن قبل تشغيل الترحيل.
+  4. `src/features/notifications/order-routing.ts`: توجيه إشعارات تدخل الدعم وتصعيد المشاكل إلى `/dashboard/orders` و`/admin`.
