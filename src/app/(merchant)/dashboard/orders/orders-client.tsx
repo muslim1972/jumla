@@ -18,7 +18,7 @@ import { PickingDialog } from "@/features/warehouse/components/picking-dialog"
 import { getWarehouseAvailability, type OrderAvailabilityRow } from "@/features/warehouse/availability-actions"
 import type { StaffMember } from "@/features/warehouse/lib/types"
 
-import { CounterSale } from "@/features/orders/components/counter-sale"
+import { DirectSalesHistory } from "@/features/orders/components/counter-sale"
 
 interface OrdersClientProps {
   canSell: boolean
@@ -254,8 +254,8 @@ export function OrdersClient({ canSell, initialOrders = [], merchantId, currentU
   }
 
   return (
-    <div className="container mx-auto px-2 sm:px-4 py-4 sm:py-8 max-w-5xl space-y-4 sm:space-y-6 pb-20">
-      {canSell && <CounterSale onSaved={() => { setActiveSection("pending"); void loadOrders() }} />}
+    <div className="container mx-auto px-2.5 sm:px-4 py-3 sm:py-6 max-w-5xl space-y-3 sm:space-y-4 pb-24">
+
       {errorMsg && (
         <div className="bg-red-500/10 text-red-600 p-4 rounded-xl font-bold border border-red-500/20 text-xs sm:text-sm">
           {errorMsg}
@@ -431,6 +431,8 @@ export function OrdersClient({ canSell, initialOrders = [], merchantId, currentU
           )}
         </div>
       )}
+
+      {canSell && <DirectSalesHistory />}
 
       <OrderDialog
         key={selectedOrder?.id ?? "none"}

@@ -4,8 +4,9 @@ import { MerchantTabs } from "@/features/merchant/components/merchant-tabs"
 import Link from "next/link"
 import { Award, ArrowLeft } from "lucide-react"
 import { getCurrentUser } from "@/lib/app-context"
-import { getActorContext } from "@/features/staff/lib/guard"
+import { getActorContext, hasPermission } from "@/features/staff/lib/guard"
 import { InstallAppButton } from "@/components/global/install-app-button"
+import { FloatingCounterSale } from "@/features/orders/components/counter-sale"
 
 export default async function MerchantLayout({
   children,
@@ -106,6 +107,7 @@ export default async function MerchantLayout({
       <main className="flex-1 bg-muted/20 pt-1 sm:pt-2 pb-6">
         {children}
       </main>
+      {hasPermission(ctx, "sales") && <FloatingCounterSale />}
     </div>
   )
 }
