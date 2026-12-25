@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { formatDateTimeEn } from "@/lib/date-format"
 import {
   ChevronDown,
   ChevronUp,
@@ -33,6 +34,7 @@ const compactInput =
 
 export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
   const router = useRouter()
+  const phoneInputRef = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [receipt, setReceipt] = useState<ReceiptState | null>(null)
 
@@ -224,22 +226,25 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
             </div>
 
             {/* المحتوى القابل للتمرير */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
-              <fieldset disabled={busy || review !== undefined} className="space-y-2.5">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2.5">
+              <fieldset disabled={busy || review !== undefined} className="min-w-0 w-full space-y-2.5">
                 {/* بيانات المشتري المدمجة */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   <input
-                    className={compactInput}
+                    className={cn(compactInput, linked && "bg-muted/50 text-muted-foreground cursor-not-allowed")}
                     aria-label="اسم الزبون"
                     placeholder="اسم المشتري *"
                     maxLength={100}
+                    readOnly={linked}
                     value={name}
                     onChange={(e) => {
-                      resetMatch()
+                      link(false)
+                      warn("")
                       setName(e.target.value)
                     }}
                   />
                   <input
+                    ref={phoneInputRef}
                     className={compactInput}
                     aria-label="هاتف الزبون"
                     placeholder="رقم الهاتف *"
@@ -252,13 +257,19 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
                     }}
                   />
                   <input
-                    className={cn(compactInput, "col-span-2 sm:col-span-1")}
+                    className={cn(
+                      compactInput,
+                      "col-span-2 sm:col-span-1",
+                      linked && "bg-muted/50 text-muted-foreground cursor-not-allowed"
+                    )}
                     placeholder="اسم الأسواق (اختياري)"
                     aria-label="اسم الأسواق"
                     maxLength={100}
+                    readOnly={linked}
                     value={store}
                     onChange={(e) => {
-                      resetMatch()
+                      link(false)
+                      warn("")
                       setStore(e.target.value)
                     }}
                   />
@@ -278,19 +289,71 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
                     <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold">
                       رقم الهاتف مرتبط بأكثر من حساب. راجع الرقم.
                     </div>
-                  ) : match.buyer ? (
-                    <label className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-pointer border border-emerald-500/20">
-                      <input
-                        type="checkbox"
-                        className="accent-emerald-600 shrink-0"
-                        checked={linked}
-                        onChange={(e) => link(e.target.checked)}
-                      />
-                      <span className="leading-snug">
-                        المشتري مسجّل · <b>{match.buyer.full_name}</b> {match.buyer.store_name} — أؤكد هويته وإضافة الفاتورة إلى قوائمه
-                      </span>
-                    </label>
-                  ) : match.similar ? (
+                  ) : match.buyer ? (() => {
+                    const buyerName = (match.buyer.full_name || "").trim()
+                    const buyerStore = (match.buyer.store_name || "").trim()
+                    const hasMismatch =
+                      (name.trim() !== "" && buyerName !== "" && name.trim() !== buyerName) ||
+                      (store.trim() !== "" && buyerStore !== "" && store.trim() !== buyerStore)
+
+                    return (
+                      <div className={cn(
+                        "rounded-lg px-2.5 py-2 border space-y-1.5",
+                        linked
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                          : hasMismatch
+                            ? "bg-amber-500/10 text-amber-800 dark:text-amber-200 border-amber-500/30"
+                            : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
+                      )}>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span>
+                            رقم الهاتف مسجّل باسم: <b>{buyerName}</b>
+                            {buyerStore ? ` · ${buyerStore}` : ""}
+                          </span>
+                          {linked && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                link(false)
+                                phoneInputRef.current?.focus()
+                              }}
+                              className="text-[10px] font-black underline text-foreground hover:text-brand-orange shrink-0"
+                            >
+                              فك الربط وتغيير الرقم
+                            </button>
+                          )}
+                        </div>
+
+                        {!linked && hasMismatch && (
+                          <p className="text-[10px] font-bold leading-relaxed">
+                            الاسم أو الماركت المكتوب يختلف عن صاحب الرقم المسجّل. إن كان مشترياً آخر غيّر رقم الهاتف، وإلا اعتمد بيانات الحساب المسجّل.
+                          </p>
+                        )}
+
+                        {!linked && (
+                          <label className="flex items-center gap-2 cursor-pointer font-bold">
+                            <input
+                              type="checkbox"
+                              className="accent-emerald-600 shrink-0"
+                              checked={linked}
+                              onChange={(e) => {
+                                const checked = e.target.checked
+                                if (checked) {
+                                  if (buyerName) setName(buyerName)
+                                  setStore(buyerStore)
+                                  warn("")
+                                }
+                                link(checked)
+                              }}
+                            />
+                            <span className="leading-snug">
+                              تأكيد الهوية واعتماد بيانات الحساب المسجّل وإضافة الفاتورة إلى قوائمه
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    )
+                  })() : match.similar ? (
                     <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300">
                       يوجد حساب باسم مطابق. تحقق من الهاتف، وإلا ستُحفظ كبيع مباشر دون ربط.
                     </div>
@@ -350,7 +413,7 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
                           <button
                             key={keyOf(p)}
                             type="button"
-                            className="w-full flex items-center gap-2 text-right px-2.5 py-2 hover:bg-muted/60 transition-colors text-xs"
+                            className="w-full min-w-0 overflow-hidden flex items-center gap-2 text-right px-2.5 py-2 hover:bg-muted/60 transition-colors text-xs"
                             onClick={() => change(p, 1 + existingQty)}
                           >
                             <span className="w-6 h-6 rounded-md bg-brand-orange/10 text-brand-orange flex items-center justify-center shrink-0">
@@ -367,7 +430,7 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
                                 )}
                               </small>
                             </span>
-                            <span className="font-bold tabular-nums shrink-0 text-foreground">{money(p.price)}</span>
+                            <span className="font-bold tabular-nums shrink-0 whitespace-nowrap text-[11px] sm:text-xs text-foreground">{money(p.price)}</span>
                           </button>
                         )
                       })
@@ -394,62 +457,65 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
                   ) : (
                     <div className="divide-y divide-border/50">
                       {lines.map((l) => (
-                        <div key={keyOf(l)} className="px-2.5 py-2 flex items-center gap-2 text-xs">
-                          <div className="flex-1 min-w-0">
-                            <div className="font-semibold truncate text-foreground">
-                              {l.name} <span className="text-muted-foreground font-normal">· {l.unit}</span>
+                        <div key={keyOf(l)} className="px-2.5 py-2 space-y-1.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="font-semibold truncate text-foreground">
+                                {l.name} <span className="text-muted-foreground font-normal">· {l.unit}</span>
+                              </div>
+                              <div className="text-[10px] text-muted-foreground tabular-nums">{money(l.price)}</div>
                             </div>
-                            <div className="text-[10px] text-muted-foreground tabular-nums">{money(l.price)}</div>
-                          </div>
-
-                          {/* عداد الكمية بأسلوب السلة (+ يمين | رقم | - يسار) */}
-                          <div className="flex items-center border border-border/70 rounded-lg overflow-hidden h-7 bg-card shrink-0">
                             <button
                               type="button"
-                              aria-label={"زيادة كمية " + l.name}
-                              onClick={() => change(l, l.qty + 1)}
-                              className="px-2 h-full hover:bg-muted text-brand-orange transition-colors flex items-center justify-center"
+                              aria-label={"حذف " + l.name}
+                              onClick={() => change(l, 0)}
+                              className="p-1 rounded-md text-muted-foreground hover:text-red-600 hover:bg-red-500/10 transition-colors shrink-0"
                             >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              aria-label={"كمية " + l.name + " " + l.unit}
-                              value={l.qty || ""}
-                              onChange={(e) => {
-                                const cleaned = normalizeDigits(e.target.value).replace(/\D/g, "")
-                                if (cleaned === "") {
-                                  setLines(lines.map((x) => (keyOf(x) === keyOf(l) ? { ...x, qty: 0 } : x)))
-                                } else {
-                                  change(l, Number(cleaned))
-                                }
-                              }}
-                              className="w-8 h-full text-center text-xs font-black tabular-nums border-x border-border/60 bg-transparent focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              aria-label={"تقليل كمية " + l.name}
-                              onClick={() => change(l, l.qty - 1)}
-                              className="px-2 h-full hover:bg-muted text-brand-orange transition-colors flex items-center justify-center"
-                            >
-                              <Minus className="w-3 h-3" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
-                          <div className="min-w-[64px] text-left font-black text-xs tabular-nums text-foreground">
-                            {money(l.qty * l.price)}
-                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            {/* عداد الكمية بأسلوب السلة (+ يمين | رقم | - يسار) */}
+                            <div className="flex items-center border border-border/70 rounded-lg overflow-hidden h-7 bg-card shrink-0">
+                              <button
+                                type="button"
+                                aria-label={"زيادة كمية " + l.name}
+                                onClick={() => change(l, l.qty + 1)}
+                                className="px-2 h-full hover:bg-muted text-brand-orange transition-colors flex items-center justify-center"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                aria-label={"كمية " + l.name + " " + l.unit}
+                                value={l.qty || ""}
+                                onChange={(e) => {
+                                  const cleaned = normalizeDigits(e.target.value).replace(/\D/g, "")
+                                  if (cleaned === "") {
+                                    setLines(lines.map((x) => (keyOf(x) === keyOf(l) ? { ...x, qty: 0 } : x)))
+                                  } else {
+                                    change(l, Number(cleaned))
+                                  }
+                                }}
+                                className="w-8 h-full text-center text-xs font-black tabular-nums border-x border-border/60 bg-transparent focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                aria-label={"تقليل كمية " + l.name}
+                                onClick={() => change(l, l.qty - 1)}
+                                className="px-2 h-full hover:bg-muted text-brand-orange transition-colors flex items-center justify-center"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                            </div>
 
-                          <button
-                            type="button"
-                            aria-label={"حذف " + l.name}
-                            onClick={() => change(l, 0)}
-                            className="p-1 rounded-md text-muted-foreground hover:text-red-600 hover:bg-red-500/10 transition-colors shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            <div className="font-black text-xs tabular-nums text-foreground whitespace-nowrap shrink-0">
+                              {money(l.qty * l.price)}
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -674,7 +740,7 @@ export function DirectSalesHistory() {
                   </summary>
                   <div className="px-3 pb-2.5 pt-1 text-[11px] text-muted-foreground space-y-1 bg-muted/20 border-t border-border/40">
                     <p>
-                      {r.store_name} · {new Date(r.created_at).toLocaleString("ar-IQ")}
+                      {r.store_name} · <span dir="ltr">{formatDateTimeEn(r.created_at)}</span>
                       {r.counter_issuer_name && <span className="mr-1.5 font-bold text-foreground">· أُصدرت من: {r.counter_issuer_name}</span>}
                     </p>
                     {r.order_items.map((i, index) => (

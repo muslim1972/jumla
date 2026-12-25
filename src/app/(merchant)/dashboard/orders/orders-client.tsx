@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/utils/supabase/client"
-import { getMerchantOrders, approveOrder, rejectOrder, receiveOrderAmount, approveOrderDeletion, proposeOrderEdits } from "./actions"
+import { getMerchantOrders, approveOrder, rejectOrder, receiveOrderAmount, approveOrderDeletion, proposeOrderEdits, respondToSupportEditRequest } from "./actions"
+import { formatDateTimeEn, formatTimeEn } from "@/lib/date-format"
 import { CheckCircle, ChevronDown, ChevronUp, X, XCircle, Clock, Package, MapPin, Phone, Truck, Loader2, Printer, BellRing, ClipboardList, Warehouse } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -100,7 +101,10 @@ export function OrdersClient({ canSell, initialOrders = [], merchantId, currentU
     setIsLoading(true)
     try {
       const result = await getMerchantOrders()
-      if (result.orders) setOrders(result.orders)
+      if (result.orders) {
+        setOrders(result.orders)
+        setSelectedOrder((prev: any) => prev ? (result.orders.find((o: any) => o.id === prev.id) ?? null) : null)
+      }
       if (result.error) setErrorMsg(result.error)
     } catch (err: any) {
       setErrorMsg(err?.message || "تعذر تحديث قائمة الطلبات")
@@ -148,7 +152,7 @@ export function OrdersClient({ canSell, initialOrders = [], merchantId, currentU
             : "pending"
 
     setActiveSection(section)
-    if (order.status === "preparing") {
+    if (order.status === "preparing" && !order.pending_support_edit) {
       setPickingOrderId(order.id)
     } else {
       setSelectedOrder(order)
@@ -227,6 +231,23 @@ export function OrdersClient({ canSell, initialOrders = [], merchantId, currentU
     } catch (err: any) {
       console.error(err)
       alert("عذراً، حدث خطأ غير متوقع في النظام. يرجى المحاولة مرة أخرى.")
+    } finally {
+      setProcessingId(null)
+    }
+  }
+
+  const handleRespondSupportEdit = async (logId: string, decision: "approve" | "reject") => {
+    setErrorMsg("")
+    setProcessingId(selectedOrder?.id ?? logId)
+    try {
+      const res = await respondToSupportEditRequest(logId, decision)
+      if (!res.success) {
+        setErrorMsg(res.error || "تعذر معالجة مقترح الدعم")
+        return
+      }
+      await loadOrders()
+    } catch (err: any) {
+      setErrorMsg(err?.message || "حدث خطأ أثناء معالجة مقترح الدعم")
     } finally {
       setProcessingId(null)
     }
@@ -343,7 +364,7 @@ export function OrdersClient({ canSell, initialOrders = [], merchantId, currentU
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
                       {preparingOrders.map((order) => (
-                        <OrderCard key={order.id} order={order} isPreparing={true} onClick={() => setPickingOrderId(order.id)} />
+                        <OrderCard key={order.id} order={order} isPreparing={true} onClick={() => order.pending_support_edit ? setSelectedOrder(order) : setPickingOrderId(order.id)} />
                       ))}
                     </div>
                   )}
@@ -435,7 +456,7 @@ export function OrdersClient({ canSell, initialOrders = [], merchantId, currentU
       {canSell && <DirectSalesHistory />}
 
       <OrderDialog
-        key={selectedOrder?.id ?? "none"}
+        key={`${selectedOrder?.id ?? "none"}:${selectedOrder?.total_rounded ?? 0}:${selectedOrder?.items?.length ?? 0}:${selectedOrder?.pending_support_edit?.id ?? "none"}`}
         order={selectedOrder}
         open={!!selectedOrder}
         onOpenChange={(isOpen: boolean) => { if (!isOpen) { setSelectedOrder(null); setErrorMsg("") } }}
@@ -446,6 +467,7 @@ export function OrdersClient({ canSell, initialOrders = [], merchantId, currentU
         onApprove={() => selectedOrder && handleApprove(selectedOrder.id)}
         onReject={() => selectedOrder && handleReject(selectedOrder.id)}
         onProposeEdits={(edits: { item_id: string, new_quantity: number }[]) => selectedOrder && handleProposeEdits(selectedOrder.id, edits)}
+        onRespondSupportEdit={handleRespondSupportEdit}
         onReceiveAmount={() => selectedOrder && handleReceiveAmount(selectedOrder.id)}
         onApproveDeletion={() => selectedOrder && handleApproveDeletion(selectedOrder.id)}
         onOpenPicking={() => {
@@ -524,16 +546,17 @@ function OrderCard({ order, isApproved, isDelivered, isCancellation, isPreparing
               )}
               <p className="text-[9px] sm:text-[10px] text-muted-foreground font-mono mt-0.5 truncate flex items-center gap-1" dir="ltr">
                 <Clock className="w-2.5 h-2.5 shrink-0" />
-                {new Date(order.created_at).toLocaleString('ar-IQ', {
-                  timeZone: 'Asia/Baghdad',
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                })}
+                {formatDateTimeEn(order.created_at)}
               </p>
             </div>
           </div>
 
-          <div className="justify-self-center shrink-0 flex items-center">
+          <div className="justify-self-center shrink-0 flex flex-col items-end gap-0.5">
+            {order.pending_support_edit && (
+              <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 font-bold text-[8px] sm:text-[9px] whitespace-nowrap">
+                تعديل دعم بانتظار موافقتك
+              </div>
+            )}
             {isCancellation ? (
               <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-500/10 text-purple-600 font-bold text-[8px] sm:text-[9px] whitespace-nowrap">
                 <XCircle className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
@@ -576,7 +599,7 @@ function OrderCard({ order, isApproved, isDelivered, isCancellation, isPreparing
   )
 }
 
-function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, warehouseEnabled, canReceiveMoney, onApprove, onReject, onProposeEdits, onReceiveAmount, onApproveDeletion, onOpenPicking }: any) {
+function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, warehouseEnabled, canReceiveMoney, onApprove, onReject, onProposeEdits, onRespondSupportEdit, onReceiveAmount, onApproveDeletion, onOpenPicking }: any) {
   // الكميات المتوفرة التي يدخلها التاجر لكل مادة — تُهيأ من الكميات المطلوبة عند فتح كل قائمة
   // (يُعاد تركيب الحوار بكل طلب عبر key في الأب فتكفي التهيئة الأولية)
   const [availableQty, setAvailableQty] = useState<Record<string, string>>(() => {
@@ -666,11 +689,7 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, war
               </span>
               <span className="shrink-0 flex items-center gap-1 text-[9px] sm:text-xs font-medium text-muted-foreground" dir="ltr">
                 <Clock className="w-3 h-3 shrink-0" />
-                {new Date(order.created_at).toLocaleString('ar-IQ', {
-                  timeZone: 'Asia/Baghdad',
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                })}
+                {formatDateTimeEn(order.created_at)}
               </span>
             </div>
           </DialogHeader>
@@ -695,6 +714,53 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, war
              </div>
 
              {/* حالة الطلب الإضافية */}
+             {order.support_notes && (
+               <div className="flex items-start gap-2 text-xs font-bold text-sky-800 dark:text-sky-200 bg-sky-500/10 px-3 py-2 rounded-lg border border-sky-500/25">
+                 <span>ملاحظة الدعم الفني: {order.support_notes}</span>
+               </div>
+             )}
+             {order.pending_support_edit && (
+               <div className="rounded-xl border border-sky-500/35 bg-sky-500/10 p-3 space-y-2 text-xs">
+                 <div className="font-black text-sky-800 dark:text-sky-200">
+                   مقترح تعديل من الدعم الفني ({order.pending_support_edit.staff_name})
+                 </div>
+                 <p className="text-foreground/90 font-semibold">
+                   {order.pending_support_edit.changes_summary}
+                 </p>
+                 <p className="text-[11px] text-muted-foreground">
+                   <b>السبب:</b> {order.pending_support_edit.reason}
+                 </p>
+                 {order.pending_support_edit.after_snapshot?.total_rounded !== undefined && (
+                   <div className="flex items-center justify-between text-[11px] font-bold bg-background/70 px-2.5 py-1.5 rounded-lg border border-border/50">
+                     <span>الإجمالي الحالي: {Number(order.total_rounded || 0).toLocaleString("en-US")} د.ع</span>
+                     <span className="text-brand-orange">
+                       الإجمالي المقترح: {Number(order.pending_support_edit.after_snapshot.total_rounded).toLocaleString("en-US")} د.ع
+                     </span>
+                   </div>
+                 )}
+                 <div className="flex items-center gap-2 pt-1">
+                   <Button
+                     type="button"
+                     size="sm"
+                     disabled={isProcessing}
+                     onClick={() => onRespondSupportEdit(order.pending_support_edit.id, "approve")}
+                     className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-8"
+                   >
+                     {isProcessing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "قبول وتطبيق التعديل"}
+                   </Button>
+                   <Button
+                     type="button"
+                     size="sm"
+                     variant="destructive"
+                     disabled={isProcessing}
+                     onClick={() => onRespondSupportEdit(order.pending_support_edit.id, "reject")}
+                     className="flex-1 font-bold text-xs h-8"
+                   >
+                     رفض التعديل
+                   </Button>
+                 </div>
+               </div>
+             )}
              {order.counter_issuer_name && (
                <div className="flex items-center gap-2 text-xs font-bold text-brand-orange bg-brand-orange/10 px-3 py-2 rounded-lg border border-brand-orange/25">
                  <span>أُصدرت من: {order.counter_issuer_name}</span>
@@ -912,7 +978,7 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, war
                           <span>عهدة الشحنة (مع السائق)</span>
                           {order.dispatched_at && (
                             <span className="text-[10px] text-muted-foreground font-mono" dir="ltr">
-                              {new Date(order.dispatched_at).toLocaleTimeString('ar-IQ', { timeStyle: 'short' })}
+                              {formatTimeEn(order.dispatched_at)}
                             </span>
                           )}
                         </div>
@@ -928,8 +994,8 @@ function OrderDialog({ order, open, onOpenChange, isProcessing, actionError, war
 
                 <Button 
                   onClick={() => {
-                    const printDate = new Date(order.created_at).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' });
-                    const deliveryDate = order.delivered_at ? new Date(order.delivered_at).toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' }) : undefined;
+                    const printDate = formatDateTimeEn(order.created_at);
+                    const deliveryDate = order.delivered_at ? formatDateTimeEn(order.delivered_at) : undefined;
                     handlePrintOrder(order, printDate, deliveryDate);
                   }} 
                   variant="outline" 

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react"
 import { Calendar, Search, Loader2, Package, TrendingUp, Award, AlertCircle } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { DateInput } from "@/components/ui/date-input"
 import { getMaterialsProductivity, type ProductivityRecord } from "@/features/admin/actions/employee-productivity-actions"
 
 export function MaterialsProductivity() {
@@ -57,24 +57,21 @@ export function MaterialsProductivity() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 bg-muted/30 p-2 rounded-xl border">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-muted-foreground" />
-            <Input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="h-9 w-[130px] text-xs bg-background"
-            />
-          </div>
+          <DateInput
+            value={startDate}
+            onChange={setStartDate}
+            ariaLabel="من تاريخ"
+            clearable={false}
+            className="h-9 w-[140px] text-xs bg-background"
+          />
           <span className="text-muted-foreground text-sm">إلى</span>
-          <div className="flex items-center gap-2">
-            <Input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="h-9 w-[130px] text-xs bg-background"
-            />
-          </div>
+          <DateInput
+            value={endDate}
+            onChange={setEndDate}
+            ariaLabel="إلى تاريخ"
+            clearable={false}
+            className="h-9 w-[140px] text-xs bg-background"
+          />
           <Button
             size="sm"
             onClick={fetchProductivity}

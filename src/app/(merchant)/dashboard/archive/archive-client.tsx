@@ -4,7 +4,9 @@ import { useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ChevronDown, ChevronUp, Package, MapPin, Phone, Printer, CheckCircle, Search, Calendar as CalendarIcon, Download } from "lucide-react"
+import { DateInput } from "@/components/ui/date-input"
+import { formatDateTimeEn } from "@/lib/date-format"
+import { ChevronDown, ChevronUp, Package, MapPin, Phone, Printer, CheckCircle, Search, Download } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 // تهريب قيمة واحدة بصيغة CSV (التعامل مع علامات التنصيص والفواصل والأسطر الجديدة)
@@ -102,7 +104,7 @@ export function ArchiveClient({ initialOrders, merchantName }: { initialOrders: 
     const headers = ["رقم الفاتورة", "التاريخ", "المشتري", "عدد الأصناف", "المجموع", "الحالة"]
     const rows = filteredOrders.map(order => [
       order.invoice_number ?? "",
-      new Date(order.created_at).toLocaleString("ar-IQ"),
+      new Date(order.created_at).toLocaleString("en-GB"),
       order.store_name,
       order.items?.length ?? 0,
       order.total_rounded,
@@ -138,13 +140,12 @@ export function ArchiveClient({ initialOrders, merchantName }: { initialOrders: 
             className="pr-9"
           />
         </div>
-        <div className="relative w-full sm:w-64 shrink-0">
-          <CalendarIcon className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input 
-            type="date" 
+        <div className="w-full sm:w-64 shrink-0">
+          <DateInput
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="pr-9"
+            onChange={setDateFilter}
+            ariaLabel="تصفية حسب التاريخ"
+            className="h-9"
           />
         </div>
       </div>
@@ -165,7 +166,7 @@ export function ArchiveClient({ initialOrders, merchantName }: { initialOrders: 
             <ArchiveOrderCard 
               key={order.id} 
               order={order} 
-              onPrint={() => handlePrintOrder(order, new Date(order.created_at).toLocaleString('ar-IQ'))} 
+              onPrint={() => handlePrintOrder(order, formatDateTimeEn(order.created_at))} 
             />
           ))
         ) : (

@@ -7,6 +7,7 @@ import { getDeliveryMerchants, getMerchantPendingOrders, confirmDelivery, getDel
 import { confirmPickupByRep } from "@/features/warehouse/picking/actions"
 import { Search, Store, Package, CheckCircle2, MapPin, Phone, Truck, ShieldCheck, ChevronDown, ChevronUp, Loader2, Clock, Calendar } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { DateInput } from "@/components/ui/date-input"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { AddMerchantDialog } from "./add-merchant-dialog"
@@ -350,20 +351,22 @@ function DeliveryHistoryView() {
         <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
           <div className="flex items-center gap-2 w-full">
             <span className="text-sm text-muted-foreground whitespace-nowrap">من:</span>
-            <Input 
-              type="date"
+            <DateInput 
               className="w-full"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={setStartDate}
+              clearable={false}
+              ariaLabel="من تاريخ"
             />
           </div>
           <div className="flex items-center gap-2 w-full">
             <span className="text-sm text-muted-foreground whitespace-nowrap">إلى:</span>
-            <Input 
-              type="date"
+            <DateInput 
               className="w-full"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={setEndDate}
+              clearable={false}
+              ariaLabel="إلى تاريخ"
             />
           </div>
         </div>

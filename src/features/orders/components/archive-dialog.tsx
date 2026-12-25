@@ -4,6 +4,7 @@ import { useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { DateInput } from "@/components/ui/date-input"
 import { Label } from "@/components/ui/label"
 import {
   Dialog,
@@ -115,11 +116,11 @@ export function ArchiveDialog({ open, onOpenChange }: ArchiveDialogProps) {
                 <Calendar className="w-3 h-3" />
                 من تاريخ
               </Label>
-              <Input
+              <DateInput
                 id="date-from"
-                type="date"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                onChange={setDateFrom}
+                ariaLabel="من تاريخ"
                 className="text-sm h-9"
               />
             </div>
@@ -128,11 +129,11 @@ export function ArchiveDialog({ open, onOpenChange }: ArchiveDialogProps) {
                 <Calendar className="w-3 h-3" />
                 إلى تاريخ
               </Label>
-              <Input
+              <DateInput
                 id="date-to"
-                type="date"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
+                onChange={setDateTo}
+                ariaLabel="إلى تاريخ"
                 className="text-sm h-9"
               />
             </div>

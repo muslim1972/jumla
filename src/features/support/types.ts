@@ -29,6 +29,7 @@ export interface SupportOrder {
   merchant_phone: string
   is_delayed: boolean
   minutes_since_created: number
+  picking_status?: string | null
   items: SupportOrderItem[]
 }
 

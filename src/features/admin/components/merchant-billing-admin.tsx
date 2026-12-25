@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { DateInput } from "@/components/ui/date-input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 export function MerchantBillingAdmin() {
@@ -284,10 +285,11 @@ export function MerchantBillingAdmin() {
                 <Calendar className="w-4 h-4" />
                 تاريخ القطع (End Date)
               </label>
-              <Input 
-                type="date" 
+              <DateInput 
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={setEndDate}
+                clearable={false}
+                ariaLabel="تاريخ القطع"
               />
               <p className="text-[10px] text-muted-foreground">سيتم احتساب جميع الطلبات المكتملة التي لم تُحاسب لغاية هذا التاريخ.</p>
             </div>

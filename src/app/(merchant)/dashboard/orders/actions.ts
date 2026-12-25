@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache"
 import { sendNotificationToUser, sendNotificationToRole } from "@/utils/onesignal"
 import { getActorContext, hasPermission } from "@/features/staff/lib/guard"
 import { sendOrderToWarehouse } from "@/features/warehouse/picking/actions"
+import { roundTo250 } from "@/lib/round-to-250"
 
 // معرّف التاجر الفاعل: التاجر نفسه أو صاحب عمل الموظف الداخلي
 async function actingMerchantId() {
@@ -22,10 +23,9 @@ export async function getMerchantOrders() {
 
   // استخدام supabaseAdmin مقيّداً بـ ctx.merchantId بعد التحقق من الجلسة والصلاحية
   // لضمان قراءة order_items لموظفي التاجر (sales/warehouse) دون تعارض مع سياسة order_items_select
-  const { data: orders, error } = await supabaseAdmin
-    .from("orders")
-    .select(`
+  const baseOrderSelect = `
       id,
+      user_id,
       store_name,
       counter_name,
       counter_actor,
@@ -48,18 +48,50 @@ export async function getMerchantOrders() {
       amount_received,
       items:order_items(
         id,
+        product_id,
         product_name,
         product_price,
         quantity,
         unit_type
       )
-    `)
+    `
+  let { data: orders, error } = await supabaseAdmin
+    .from("orders")
+    .select(`support_notes, ${baseOrderSelect}`)
     .eq("merchant_id", ctx.merchantId)
     .in("status", ["pending", "preparing", "approved", "delivered", "dispatched"])
     .order("created_at", { ascending: false })
 
+  if (error && (error.code === "42703" || error.message?.includes("support_notes"))) {
+    const fallbackRes = await supabaseAdmin
+      .from("orders")
+      .select(baseOrderSelect)
+      .eq("merchant_id", ctx.merchantId)
+      .in("status", ["pending", "preparing", "approved", "delivered", "dispatched"])
+      .order("created_at", { ascending: false })
+    orders = fallbackRes.data as any
+    error = fallbackRes.error
+  }
+
   if (error) {
     return { error: error.message }
+  }
+
+  // جلب مقترحات الدعم المعلقة للتاجر باستعلام دُفعي واحد (OPS-05)
+  const pendingSupportMap = new Map<string, any>()
+  const { data: supportLogs, error: supportLogsErr } = await supabaseAdmin
+    .from("support_operation_logs")
+    .select("id, order_id, staff_name, reason, changes_summary, before_snapshot, after_snapshot, created_at")
+    .eq("merchant_id", ctx.merchantId)
+    .eq("approval_status", "pending_merchant")
+    .order("created_at", { ascending: false })
+
+  if (!supportLogsErr && supportLogs) {
+    for (const log of supportLogs) {
+      if (log.order_id && !pendingSupportMap.has(log.order_id)) {
+        pendingSupportMap.set(log.order_id, log)
+      }
+    }
   }
 
   const actorIds = Array.from(
@@ -80,9 +112,10 @@ export async function getMerchantOrders() {
   }
 
   return {
-    orders: (orders || []).map((o) => ({
+    orders: (orders || []).map((o: any) => ({
       ...o,
       counter_issuer_name: o.counter_actor ? (actorMap.get(o.counter_actor) ?? null) : null,
+      pending_support_edit: pendingSupportMap.get(o.id) ?? null,
     })),
   }
 }
@@ -374,4 +407,370 @@ export async function proposeOrderEdits(orderId: string, edits: { item_id: strin
 
   revalidatePath("/dashboard/orders")
   return { success: true, pending_edits: pendingEdits }
+}
+
+// 7. موافقة التاجر أو رفضه لمقترح تعديل وارد من موظف الدعم الفني
+export async function respondToSupportEditRequest(
+  logId: string,
+  decision: "approve" | "reject"
+): Promise<{ success: boolean; error?: string }> {
+  const ctx = await actingMerchantId()
+  if (!ctx) {
+    return { success: false, error: "يجب تسجيل الدخول" }
+  }
+  if (ctx.isStaff && !hasPermission(ctx, "sales") && !hasPermission(ctx, "warehouse")) {
+    return { success: false, error: "لا تملك صلاحية اعتماد تعديلات الفواتير" }
+  }
+
+  const { data: log, error: logErr } = await supabaseAdmin
+    .from("support_operation_logs")
+    .select("*")
+    .eq("id", logId)
+    .eq("merchant_id", ctx.merchantId)
+    .eq("approval_status", "pending_merchant")
+    .single()
+
+  if (logErr || !log || !log.order_id) {
+    return { success: false, error: "طلب التعديل غير موجود أو تمت معالجته مسبقاً." }
+  }
+
+  if (decision === "reject") {
+    const { data: updatedLog, error: rejErr } = await supabaseAdmin
+      .from("support_operation_logs")
+      .update({ approval_status: "rejected" })
+      .eq("id", log.id)
+      .eq("approval_status", "pending_merchant")
+      .select("id")
+
+    if (rejErr || !updatedLog || updatedLog.length === 0) {
+      return { success: false, error: "تعذر رفض التعديل أو تمت معالجته مسبقاً." }
+    }
+
+    if (log.staff_id) {
+      const msg = `رفض التاجر مقترح التعديل على الفاتورة #${log.invoice_number} (${log.changes_summary}).`
+      await supabaseAdmin.from("notifications").insert({
+        user_id: log.staff_id,
+        title: "تم رفض مقترح تعديل الفاتورة",
+        message: msg,
+      })
+      await sendNotificationToUser(log.staff_id, "تم رفض مقترح تعديل الفاتورة", msg)
+    }
+
+    revalidatePath("/dashboard/orders")
+    revalidatePath("/support")
+    return { success: true }
+  }
+
+  // decision === "approve"
+  const { data: order, error: orderErr } = await supabaseAdmin
+    .from("orders")
+    .select("*, order_items(*)")
+    .eq("id", log.order_id)
+    .eq("merchant_id", ctx.merchantId)
+    .single()
+
+  if (orderErr || !order) {
+    return { success: false, error: "الطلب المرتبط غير موجود." }
+  }
+  if (order.counter_actor) {
+    return { success: false, error: "الفاتورة الحضورية مقفلة ولا يمكن تعديلها." }
+  }
+  if (!["pending", "preparing"].includes(order.status)) {
+    return { success: false, error: "لا يمكن تطبيق التعديل بعد تجهيز القائمة أو خروجها للتوصيل." }
+  }
+
+  let pickList: { id: string; status: string } | null = null
+  if (order.status === "preparing") {
+    const { data: pl } = await supabaseAdmin
+      .from("picking_lists")
+      .select("id, status")
+      .eq("order_id", order.id)
+      .maybeSingle()
+    if (pl && pl.status !== "issued") {
+      return { success: false, error: "تم جمع هذه القائمة بالفعل ولا يمكن تطبيق التعديل." }
+    }
+    pickList = pl
+  }
+
+  const snapshot = log.after_snapshot as {
+    support_notes?: string | null
+    items?: {
+      id?: string
+      product_id?: string | null
+      name: string
+      qty: number
+      unit: string
+      price?: number
+    }[]
+  } | null
+
+  const proposedItems = snapshot?.items || []
+  if (proposedItems.length === 0) {
+    return { success: false, error: "تفاصيل البنود المقترحة فارغة." }
+  }
+
+  const currentItems = (order.order_items || []) as {
+    id: string
+    product_id: string | null
+    product_name: string
+    product_price: number
+    quantity: number
+    unit_type: string
+  }[]
+
+  // التحقق من الأسعار الفعلية ووحدات القياس من جدول products الخاص بالتاجر حصراً
+  const currentById = new Map(currentItems.map((it) => [it.id, it]))
+  const allProductIds = Array.from(
+    new Set(
+      [...currentItems.map((c) => c.product_id), ...proposedItems.map((p) => p.product_id)]
+        .filter((id): id is string => Boolean(id))
+    )
+  )
+
+  const [productsRes, warehouseRes] = await Promise.all([
+    allProductIds.length > 0
+      ? supabaseAdmin
+          .from("products")
+          .select("id, name, price, unit_type, units, stock_quantity")
+          .eq("merchant_id", ctx.merchantId)
+          .in("id", allProductIds)
+      : Promise.resolve({ data: [], error: null }),
+    supabaseAdmin
+      .from("warehouses")
+      .select("id")
+      .eq("merchant_id", ctx.merchantId)
+      .eq("is_default", true)
+      .maybeSingle(),
+  ])
+
+  if (productsRes.error) {
+    return { success: false, error: "تعذر التحقق من منتجات وأسعار المتجر." }
+  }
+
+  const prodMap = new Map((productsRes.data || []).map((p: any) => [String(p.id), p]))
+  const defaultWarehouseId = warehouseRes.data?.id ?? null
+
+  const verifiedNewItems: {
+    product_id: string | null
+    product_name: string
+    product_price: number
+    quantity: number
+    unit_type: string
+  }[] = []
+
+  for (const prop of proposedItems) {
+    const qty = Number(prop.qty)
+    if (!Number.isInteger(qty) || qty < 1) {
+      return { success: false, error: `كمية غير صالحة للمادة ${prop.name}` }
+    }
+    const existing = prop.id ? currentById.get(prop.id) : undefined
+    const pid = prop.product_id || existing?.product_id || null
+    const prod = pid ? prodMap.get(String(pid)) : undefined
+
+    if (prod) {
+      const units: { type: string; price?: number }[] =
+        Array.isArray(prod.units) && prod.units.length > 0
+          ? prod.units
+          : [{ type: prod.unit_type || "وحدة", price: prod.price }]
+      const matchedUnit = units.find((u) => u.type === prop.unit)
+      const unitPrice = matchedUnit ? Number(matchedUnit.price || prod.price || 0) : Number(prod.price || 0)
+      if (unitPrice <= 0) {
+        return { success: false, error: `سعر غير صالح للمادة ${prod.name}` }
+      }
+      verifiedNewItems.push({
+        product_id: prod.id,
+        product_name: prod.name,
+        product_price: unitPrice,
+        quantity: qty,
+        unit_type: matchedUnit?.type || prop.unit,
+      })
+    } else if (existing) {
+      verifiedNewItems.push({
+        product_id: existing.product_id,
+        product_name: existing.product_name,
+        product_price: Number(existing.product_price),
+        quantity: qty,
+        unit_type: existing.unit_type,
+      })
+    } else {
+      return { success: false, error: `تعذر التحقق من المادة ${prop.name} في متجرك.` }
+    }
+  }
+
+  // تسوية فروقات المخزون في المخزن الافتراضي
+  const getMultiplier = (productId: string | null, unitType: string): number => {
+    if (!productId) return 1
+    const p = prodMap.get(String(productId))
+    if (!p || !Array.isArray(p.units)) return 1
+    const u = p.units.find((x: any) => x.type === unitType)
+    return u && Number(u.multiplier_to_base) > 0 ? Number(u.multiplier_to_base) : 1
+  }
+
+  const oldBase = new Map<string, number>()
+  for (const it of currentItems) {
+    if (!it.product_id) continue
+    const b = Math.ceil(Number(it.quantity) * getMultiplier(it.product_id, it.unit_type))
+    oldBase.set(it.product_id, (oldBase.get(it.product_id) ?? 0) + b)
+  }
+
+  const newBase = new Map<string, number>()
+  for (const it of verifiedNewItems) {
+    if (!it.product_id) continue
+    const b = Math.ceil(Number(it.quantity) * getMultiplier(it.product_id, it.unit_type))
+    newBase.set(it.product_id, (newBase.get(it.product_id) ?? 0) + b)
+  }
+
+  const deltas: { productId: string; name: string; deltaBase: number }[] = []
+  for (const pid of allProductIds) {
+    const deltaBase = (newBase.get(pid) ?? 0) - (oldBase.get(pid) ?? 0)
+    if (deltaBase !== 0) {
+      deltas.push({ productId: pid, name: prodMap.get(pid)?.name || "مادة", deltaBase })
+    }
+  }
+
+  if (deltas.length > 0) {
+    const whMap = new Map<string, { id: string; quantity: number }>()
+    if (defaultWarehouseId) {
+      const { data: whRows } = await supabaseAdmin
+        .from("warehouse_items")
+        .select("id, product_id, quantity")
+        .eq("warehouse_id", defaultWarehouseId)
+        .eq("merchant_id", ctx.merchantId)
+        .in("product_id", deltas.map((d) => d.productId))
+      for (const r of whRows || []) {
+        whMap.set(String(r.product_id), { id: r.id, quantity: Number(r.quantity || 0) })
+      }
+    }
+
+    for (const d of deltas) {
+      if (d.deltaBase <= 0) continue
+      const wi = whMap.get(d.productId)
+      const stock = wi ? wi.quantity : Number(prodMap.get(d.productId)?.stock_quantity || 0)
+      if (stock < d.deltaBase) {
+        return { success: false, error: `رصيد المخزن لا يكفي لزيادة/إضافة المادة ${d.name}` }
+      }
+    }
+
+    for (const d of deltas) {
+      const wi = whMap.get(d.productId)
+      if (wi && defaultWarehouseId) {
+        const nextBalance = wi.quantity - d.deltaBase
+        let q = supabaseAdmin
+          .from("warehouse_items")
+          .update({ quantity: nextBalance, updated_at: new Date().toISOString() })
+          .eq("id", wi.id)
+        if (d.deltaBase > 0) q = q.gte("quantity", d.deltaBase)
+        const { data: updRows, error: updErr } = await q.select("quantity")
+        if (updErr || !updRows || updRows.length === 0) {
+          return { success: false, error: `تعذر تحديث رصيد المخزن للمادة ${d.name}` }
+        }
+        await supabaseAdmin.from("warehouse_movements").insert({
+          merchant_id: ctx.merchantId,
+          warehouse_id: defaultWarehouseId,
+          product_id: d.productId,
+          kind: d.deltaBase > 0 ? "order_deduction" : "order_restore",
+          quantity: -d.deltaBase,
+          balance_after: Number(updRows[0].quantity),
+          reference_type: "orders",
+          reference_id: order.id,
+          note: `اعتماد تعديل الدعم للفاتورة #${order.invoice_number}`,
+          performed_by: ctx.userId,
+        })
+      } else {
+        const cur = Number(prodMap.get(d.productId)?.stock_quantity || 0)
+        await supabaseAdmin
+          .from("products")
+          .update({ stock_quantity: Math.max(0, cur - d.deltaBase) })
+          .eq("id", d.productId)
+          .eq("merchant_id", ctx.merchantId)
+      }
+    }
+  }
+
+  // استبدال order_items بالبنود المتحقّق منها
+  const { error: delItemsErr } = await supabaseAdmin
+    .from("order_items")
+    .delete()
+    .eq("order_id", order.id)
+  if (delItemsErr) {
+    return { success: false, error: "تعذر تحديث بنود الفاتورة." }
+  }
+
+  const { data: insertedItems, error: insItemsErr } = await supabaseAdmin
+    .from("order_items")
+    .insert(verifiedNewItems.map((it) => ({ order_id: order.id, ...it })))
+    .select("id, product_id, product_name, quantity, unit_type")
+
+  if (insItemsErr || !insertedItems) {
+    return { success: false, error: "تعذر حفظ بنود الفاتورة المحدثة." }
+  }
+
+  const newSubtotal = verifiedNewItems.reduce((s, it) => s + it.product_price * it.quantity, 0)
+  const newTotalRounded = roundTo250(newSubtotal + Number(order.delivery_fee || 0))
+  const orderPatch: Record<string, unknown> = {
+    subtotal: newSubtotal,
+    total_rounded: newTotalRounded,
+  }
+  if (snapshot?.support_notes) {
+    orderPatch.support_notes = snapshot.support_notes
+  }
+
+  const { error: ordUpdErr } = await supabaseAdmin
+    .from("orders")
+    .update(orderPatch)
+    .eq("id", order.id)
+  if (ordUpdErr && (ordUpdErr.code === "42703" || ordUpdErr.message?.includes("support_notes"))) {
+    await supabaseAdmin
+      .from("orders")
+      .update({ subtotal: newSubtotal, total_rounded: newTotalRounded })
+      .eq("id", order.id)
+  }
+
+  // مزامنة قائمة التجهيز إن كانت بحالة issued
+  if (pickList) {
+    await supabaseAdmin.from("picking_list_items").delete().eq("picking_list_id", pickList.id)
+    await supabaseAdmin.from("picking_list_items").insert(
+      insertedItems.map((it) => ({
+        picking_list_id: pickList!.id,
+        order_item_id: it.id,
+        product_id: it.product_id,
+        product_name: it.product_name,
+        unit_type: it.unit_type,
+        ordered_quantity: it.quantity,
+        confirmed_quantity: it.quantity,
+        shortage_quantity: 0,
+      }))
+    )
+  }
+
+  await supabaseAdmin
+    .from("support_operation_logs")
+    .update({ approval_status: "approved" })
+    .eq("id", log.id)
+    .eq("approval_status", "pending_merchant")
+
+  if (log.staff_id) {
+    const staffMsg = `وافق التاجر على تعديل الفاتورة #${order.invoice_number} وتم تطبيقه بنجاح.`
+    await supabaseAdmin.from("notifications").insert({
+      user_id: log.staff_id,
+      title: "تمت الموافقة على تعديل الفاتورة",
+      message: staffMsg,
+    })
+    await sendNotificationToUser(log.staff_id, "تمت الموافقة على تعديل الفاتورة", staffMsg)
+  }
+
+  if (order.user_id) {
+    const buyerMsg = `تم تحديث فاتورتك رقم #${order.invoice_number} بموافقة التاجر. الإجمالي الجديد: ${newTotalRounded.toLocaleString("en-US")} د.ع\n[order_id:${order.id}]`
+    await supabaseAdmin.from("notifications").insert({
+      user_id: order.user_id,
+      title: "تم تحديث فاتورتك",
+      message: buyerMsg,
+    })
+    await sendNotificationToUser(order.user_id, "تم تحديث فاتورتك", buyerMsg)
+  }
+
+  revalidatePath("/dashboard/orders")
+  revalidatePath("/dashboard/picking")
+  revalidatePath("/support")
+  return { success: true }
 }

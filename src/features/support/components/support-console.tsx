@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { roundTo250 } from "@/lib/round-to-250"
+import { formatDateTimeEn } from "@/lib/date-format"
 import { AuditLogViewer } from "@/features/admin/components/audit-log-viewer"
 import {
   applySupportOrderIntervention,
@@ -269,7 +270,20 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
 
     setEditFeedback({ type: "ok", text: res.message || "تم حفظ العملية بنجاح." })
     setEditReason("")
-    reloadData()
+    const fresh = await getSupportDashboardData()
+    setData(fresh)
+    const updatedOrder = fresh.orders.find((o) => o.id === selectedOrder.id)
+    if (updatedOrder) {
+      const nextQty: Record<string, number> = {}
+      for (const it of updatedOrder.items) nextQty[it.id] = it.quantity
+      setQtyDraft(nextQty)
+      setSupportNotes(updatedOrder.support_notes || "")
+    }
+    setRemovedIds([])
+    setAddedItems([])
+    setCatalogOpen(false)
+    setCatalogSearch("")
+    router.refresh()
   }
 
   const handleCreateTicket = async () => {
@@ -707,8 +721,8 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                     {/* السطر الثالث: التاريخ + عرض المواد | أزرار الإجراء المدمجة */}
                     <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/50">
                       <div className="flex items-center gap-2 text-[10px] text-muted-foreground min-w-0">
-                        <span className="truncate">
-                          {new Date(order.created_at).toLocaleString("ar-IQ", { dateStyle: "short", timeStyle: "short" })}
+                        <span className="truncate" dir="ltr">
+                          {formatDateTimeEn(order.created_at)}
                         </span>
                         <button
                           type="button"
@@ -781,21 +795,45 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
             <div className="py-10 text-center text-xs text-muted-foreground">
               اختر طلباً من القائمة أعلاه أو اضغط «تعديل الطلب» من تبويب متابعة الطلبات.
             </div>
-          ) : (
+          ) : (() => {
+            const isCounterOrder = Boolean(selectedOrder.counter_actor)
+            const isDirectPending = selectedOrder.status === "pending" && !isCounterOrder
+            const isPreparableForApproval =
+              selectedOrder.status === "preparing" &&
+              !isCounterOrder &&
+              (!selectedOrder.picking_status || selectedOrder.picking_status === "issued")
+            const canEditItems = isDirectPending || isPreparableForApproval
+            const notesOnlyChanged =
+              supportNotes.trim() !== "" && supportNotes.trim() !== (selectedOrder.support_notes || "")
+            const hasItemEdits =
+              removedIds.length > 0 ||
+              addedItems.length > 0 ||
+              selectedOrder.items.some((it) => (qtyDraft[it.id] ?? it.quantity) !== it.quantity)
+
+            return (
             <div className="space-y-3.5">
-              {/* تنبيه الحماية المالية: تعديل مباشر vs طلب موافقة التاجر */}
-              {selectedOrder.status === "pending" && !selectedOrder.counter_actor ? (
+              {/* تنبيه الحماية المالية: تعديل مباشر vs طلب موافقة التاجر vs مقفلة */}
+              {isDirectPending ? (
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
                   <span>
-                    الطلب <b>#{selectedOrder.invoice_number}</b> ما زال بانتظار التاجر — يُطبّق التعديل فوراً مع إشعار التاجر وتسجيله في سجل العمليات.
+                    الطلب <b>#{selectedOrder.invoice_number}</b> ما زال بانتظار التاجر — يُطبّق التعديل فوراً مع تسوية المخزون وإشعار التاجر وتسجيله في سجل العمليات.
                   </span>
                 </div>
-              ) : (
+              ) : isPreparableForApproval ? (
                 <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>
-                    الفاتورة <b>#{selectedOrder.invoice_number}</b> معتمدة مسبقاً؛ لا يُسمح بتعديلها نهائياً إلا بموافقة التاجر — سيتحول هذا الإجراء إلى <b>طلب موافقة للتاجر</b>.
+                    الطلب <b>#{selectedOrder.invoice_number}</b> قيد التجهيز ولم يُجمع بعد — يُرسل مقترح التعديل للتاجر ليوافق عليه، وعند موافقته يُطبّق مباشرة على الفاتورة وقائمة التجهيز.
+                  </span>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-800 dark:text-red-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isCounterOrder
+                      ? `الفاتورة الحضورية #${selectedOrder.invoice_number} مقفلة مالياً ومخزنياً بعد الإصدار — لا يمكن تعديل بنودها من الدعم (يمكن إضافة ملاحظة دعم فقط، أو التنسيق مع التاجر لإلغائها وإصدار فاتورة جديدة).`
+                      : `الطلب #${selectedOrder.invoice_number} جُمع في المخزن أو خرج للتوصيل ولا يمكن تعديل بنوده — يمكنك إضافة ملاحظة دعم فقط.`}
                   </span>
                 </div>
               )}
@@ -804,7 +842,7 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
               <div className="rounded-xl border border-border/70 bg-background overflow-hidden">
                 <div className="px-3 py-2 bg-muted/40 border-b border-border/60 text-[11px] font-bold text-muted-foreground flex justify-between">
                   <span>بنود الطلب الحالية</span>
-                  <span>الكمية / الإزالة</span>
+                  <span>{canEditItems ? "الكمية / الإزالة" : "للقراءة فقط"}</span>
                 </div>
                 <div className="divide-y divide-border/50">
                   {selectedOrder.items.map((it) => {
@@ -828,43 +866,51 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                         </div>
 
                         {!isRemoved && (
-                          <div className="flex items-center border border-border/70 rounded-lg overflow-hidden h-7 bg-card shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setQtyDraft((p) => ({ ...p, [it.id]: currentQty + 1 }))}
-                              className="px-2 h-full hover:bg-muted text-brand-orange"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                            <span className="px-2.5 font-black tabular-nums border-x border-border/60">{currentQty}</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setQtyDraft((p) => ({ ...p, [it.id]: Math.max(1, currentQty - 1) }))
-                              }
-                              className="px-2 h-full hover:bg-muted text-brand-orange"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                          </div>
+                          canEditItems ? (
+                            <div className="flex items-center border border-border/70 rounded-lg overflow-hidden h-7 bg-card shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setQtyDraft((p) => ({ ...p, [it.id]: currentQty + 1 }))}
+                                className="px-2 h-full hover:bg-muted text-brand-orange"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                              <span className="px-2.5 font-black tabular-nums border-x border-border/60">{currentQty}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setQtyDraft((p) => ({ ...p, [it.id]: Math.max(1, currentQty - 1) }))
+                                }
+                                className="px-2 h-full hover:bg-muted text-brand-orange"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="px-2.5 py-0.5 rounded-md bg-muted text-[11px] font-black tabular-nums shrink-0">
+                              {currentQty}
+                            </span>
+                          )
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRemovedIds((prev) =>
-                              prev.includes(it.id) ? prev.filter((x) => x !== it.id) : [...prev, it.id]
-                            )
-                          }
-                          className={cn(
-                            "px-2 py-1 rounded-lg text-[10px] font-bold shrink-0",
-                            isRemoved
-                              ? "bg-muted text-foreground"
-                              : "text-red-600 hover:bg-red-500/10"
-                          )}
-                        >
-                          {isRemoved ? "تراجع" : <Trash2 className="w-3.5 h-3.5" />}
-                        </button>
+                        {canEditItems && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRemovedIds((prev) =>
+                                prev.includes(it.id) ? prev.filter((x) => x !== it.id) : [...prev, it.id]
+                              )
+                            }
+                            className={cn(
+                              "px-2 py-1 rounded-lg text-[10px] font-bold shrink-0",
+                              isRemoved
+                                ? "bg-muted text-foreground"
+                                : "text-red-600 hover:bg-red-500/10"
+                            )}
+                          >
+                            {isRemoved ? "تراجع" : <Trash2 className="w-3.5 h-3.5" />}
+                          </button>
+                        )}
                       </div>
                     )
                   })}
@@ -917,7 +963,8 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                 </div>
               </div>
 
-              {/* إضافة منتج من متجر التاجر (بسعر التاجر فقط) */}
+              {/* إضافة منتج من متجر التاجر (متاح فقط عند السماح بتعديل البنود) */}
+              {canEditItems && (
               <div className="space-y-2">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2" />
@@ -1000,6 +1047,7 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                   </div>
                 )}
               </div>
+              )}
 
               {/* الملاحظات والسبب الإلزامي */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1067,18 +1115,27 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
 
                 <button
                   type="button"
-                  disabled={editBusy || editReason.trim().length < 3 || interventionPreview.activeCount === 0}
+                  disabled={
+                    editBusy ||
+                    editReason.trim().length < 3 ||
+                    interventionPreview.activeCount === 0 ||
+                    (!canEditItems && !notesOnlyChanged) ||
+                    (canEditItems && !hasItemEdits && !notesOnlyChanged)
+                  }
                   onClick={handleSubmitIntervention}
                   className="h-9 px-4 rounded-xl bg-brand-orange hover:bg-brand-orange/90 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-45"
                 >
                   {editBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                  {selectedOrder.status === "pending" && !selectedOrder.counter_actor
-                    ? "اعتماد التعديل وإبلاغ التاجر"
-                    : "إرسال طلب الموافقة للتاجر"}
+                  {!canEditItems
+                    ? "حفظ ملاحظة الدعم وإشعار التاجر"
+                    : isDirectPending
+                      ? "اعتماد التعديل وإبلاغ التاجر"
+                      : "إرسال طلب الموافقة للتاجر"}
                 </button>
               </div>
             </div>
-          )}
+            )
+          })()}
         </section>
       )}
 
@@ -1257,8 +1314,8 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] text-muted-foreground">
-                        {new Date(t.created_at).toLocaleString("ar-IQ", { dateStyle: "short", timeStyle: "short" })}
+                      <span className="text-[10px] text-muted-foreground" dir="ltr">
+                        {formatDateTimeEn(t.created_at)}
                       </span>
                     </div>
 
@@ -1372,8 +1429,8 @@ export function SupportConsole({ initialData }: { initialData: SupportDashboardD
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] text-muted-foreground">
-                      {new Date(log.created_at).toLocaleString("ar-IQ", { dateStyle: "short", timeStyle: "short" })}
+                    <span className="text-[10px] text-muted-foreground" dir="ltr">
+                      {formatDateTimeEn(log.created_at)}
                     </span>
                   </div>
                   <p className="text-foreground/90 font-medium">{log.changes_summary}</p>

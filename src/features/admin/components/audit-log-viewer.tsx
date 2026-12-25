@@ -13,6 +13,8 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { DateInput } from "@/components/ui/date-input"
+import { formatDateTimeEn } from "@/lib/date-format"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   Dialog,
@@ -301,19 +303,19 @@ export function AuditLogViewer({
           <div className="flex flex-col sm:flex-row gap-2 items-end">
             <div className="flex-1 w-full space-y-1">
               <label className="text-[10px] text-muted-foreground font-bold px-1">من تاريخ</label>
-              <Input
-                type="date"
+              <DateInput
                 value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
+                onChange={setFromDate}
+                ariaLabel="من تاريخ"
                 className="h-8 text-xs"
               />
             </div>
             <div className="flex-1 w-full space-y-1">
               <label className="text-[10px] text-muted-foreground font-bold px-1">إلى تاريخ</label>
-              <Input
-                type="date"
+              <DateInput
                 value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
+                onChange={setToDate}
+                ariaLabel="إلى تاريخ"
                 className="h-8 text-xs"
               />
             </div>
@@ -361,9 +363,9 @@ export function AuditLogViewer({
                         <User className="w-3 h-3" />
                         {log.changer_name || "النظام الآلي"}
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1" dir="ltr">
                         <Clock className="w-3 h-3" />
-                        {new Date(log.created_at).toLocaleString("ar-IQ", { dateStyle: "short", timeStyle: "short" })}
+                        <span>{formatDateTimeEn(log.created_at)}</span>
                       </div>
                     </div>
                   </div>

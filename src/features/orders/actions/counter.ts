@@ -79,9 +79,39 @@ export async function issueCounterOrder(key:string, name:string, phone:string,st
       typeof name !== "string" || typeof phone !== "string" || name.length > 100 ||
       !name.trim() || typeof store!=="string" || store.length>100 || typeof preview!=="boolean" || /[<>]/.test(name+store) || !/^07\d{9}$/.test(phone))
     return {error:"تحقق من الصلاحيات والاسم ورقم الهاتف وعدد البنود."}
+
+  let finalName = name.trim()
+  let finalStore = store.trim()
+  if (buyer) {
+    const { data: profile, error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .select("id, full_name, store_name, phone")
+      .eq("id", buyer)
+      .in("role", ["guest", "buyer"])
+      .single()
+
+    if (profErr || !profile || profile.phone !== phone) {
+      return { error: "تعذر مطابقة الحساب المسجّل مع رقم الهاتف." }
+    }
+
+    const profileName = (profile.full_name || "").trim()
+    const profileStore = (profile.store_name || "").trim()
+    if (
+      (profileName !== "" && finalName !== profileName) ||
+      (profileStore !== "" && finalStore !== "" && finalStore !== profileStore)
+    ) {
+      return {
+        error:
+          "بيانات المشتري لا تطابق الحساب المسجّل بهذا الهاتف. اعتمد بيانات الحساب المسجّل أو صحّح رقم الهاتف.",
+      }
+    }
+    if (profileName) finalName = profileName
+    if (profileStore) finalStore = profileStore
+  }
+
   const {data,error} = await supabaseAdmin.rpc("issue_counter_order", {
     p_actor:ctx.userId, p_merchant:ctx.merchantId, p_key:key,
-    p_store:store.trim(),p_buyer:buyer,p_preview:preview,p_name:name.trim(), p_phone:phone,
+    p_store:finalStore,p_buyer:buyer,p_preview:preview,p_name:finalName, p_phone:phone,
     p_lines:lines.map(({id,unit,price,qty,factor}) => ({id,unit,price,qty,factor}))
   })
   if (error) return {error:error.code === "P0001" && error.message.startsWith("حضوري")
