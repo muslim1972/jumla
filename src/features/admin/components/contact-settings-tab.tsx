@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Loader2, Phone, MessageCircle, Send, Globe, CheckCircle2, ShieldCheck, Save } from "lucide-react"
+import { Loader2, Phone, MessageCircle, Send, Globe, CheckCircle2, AlertCircle, Save } from "lucide-react"
 import { updateContactSettings } from "@/features/admin/actions"
 import { createClient } from "@/utils/supabase/client"
 
@@ -13,6 +13,7 @@ export function ContactSettingsTab() {
   const [isLoading, setIsLoading] = useState(false)
   const [isFetching, setIsFetching] = useState(true)
   const [saveSuccess, setSaveSuccess] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [formData, setFormData] = useState({
     whatsapp_number: "",
     support_phone: "",
@@ -53,17 +54,18 @@ export function ContactSettingsTab() {
     e.preventDefault()
     setIsLoading(true)
     setSaveSuccess(false)
+    setErrorMessage(null)
 
     try {
       const result = await updateContactSettings(formData)
       if (result.error) {
-        alert(result.error)
+        setErrorMessage(result.error)
       } else {
         setSaveSuccess(true)
       }
     } catch (error) {
       console.error(error)
-      alert("حدث خطأ أثناء الحفظ")
+      setErrorMessage("حدث خطأ غير متوقع أثناء الحفظ")
     } finally {
       setIsLoading(false)
     }
@@ -82,7 +84,7 @@ export function ContactSettingsTab() {
                 إعدادات قنوات التواصل والدعم الفني
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground mt-0.5">
-                تظهر هذه الروابط والأرقام لجميع التجار والمشترين في أزرار الدعم الفني وصفحة المساعدة
+                تظهر هذه الروابط والأرقام لجميع التجار والمشترين في أزرار الدعم الفني وصفحة المساعدة (جميع الحقول اختيارية، ويمكنك تعبئة قناة واحدة فقط مثل الواتساب)
               </CardDescription>
             </div>
           </div>
@@ -96,6 +98,13 @@ export function ContactSettingsTab() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {errorMessage && (
+                <div className="p-3 bg-red-500/10 border border-red-500/25 rounded-xl text-xs font-bold text-red-600 flex items-center gap-2 animate-in fade-in">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+
               {saveSuccess && (
                 <div className="p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2 animate-in fade-in">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />

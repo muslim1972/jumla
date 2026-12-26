@@ -207,6 +207,15 @@ export function StoreClient({
         {/* Artistic Merchant Header */}
         <div className="px-4 pt-[48px] pb-2 sm:pt-[52px] sm:pb-3 bg-background/95 backdrop-blur-md border-b border-border/40">
           <div className="flex flex-col items-center justify-center gap-2 max-w-4xl mx-auto text-center">
+            {merchant.avatar_url && (
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border-2 border-brand-orange/30 shadow-md bg-muted">
+                <img
+                  src={merchant.avatar_url}
+                  alt={merchant.full_name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
             <h2 className="text-2xl sm:text-3xl font-black bg-clip-text text-transparent bg-gradient-to-l from-brand-orange to-brand-blue drop-shadow-sm">
               {merchant.full_name}
             </h2>
@@ -506,8 +515,17 @@ export function StoreClient({
                       {reviewsList.map((rev: any) => (
                         <div key={rev.id} className="p-3 rounded-xl bg-card border border-border/60 space-y-1.5 shadow-sm">
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs text-foreground">{rev.reviewerName}</span>
-                            <div className="flex items-center gap-0.5">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {rev.reviewerAvatarUrl && (
+                                <img
+                                  src={rev.reviewerAvatarUrl}
+                                  alt={rev.reviewerName}
+                                  className="w-6 h-6 rounded-full object-cover border border-border shrink-0"
+                                />
+                              )}
+                              <span className="font-bold text-xs text-foreground truncate">{rev.reviewerName}</span>
+                            </div>
+                            <div className="flex items-center gap-0.5 shrink-0">
                               {[1, 2, 3, 4, 5].map((s) => (
                                 <Star
                                   key={s}

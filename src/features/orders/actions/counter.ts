@@ -28,20 +28,6 @@ export async function counterCatalog(search: string) {
   })
 }
 
-export async function matchCounterBuyer(name:string,phone:string,store:string) {
-  if (!await seller()) return null
-  const find = (field:string,value:string) => supabaseAdmin.from("profiles")
-    .select("id,full_name,store_name").in("role",["guest","buyer"]).eq(field,value).limit(2)
-  const [number,owner,shop] = await Promise.all([
-    /^07\d{9}$/.test(phone) ? find("phone",phone) : null,
-    name.trim().length>=3 ? find("full_name",name.trim()) : null,
-    store.trim().length>=3 ? find("store_name",store.trim()) : null
-  ])
-  if (number?.error || owner?.error || shop?.error) return null
-  return {buyer:number?.data?.length===1 ? number.data[0] : null,
-    ambiguous:(number?.data?.length||0)>1, similar:!!(owner?.data?.length || shop?.data?.length)}
-}
-
 export async function directSales(phone:string) {
   const ctx=await seller()
   if(!ctx || (phone && !/^07\d{9}$/.test(phone))) return null
@@ -72,7 +58,7 @@ export async function directSales(phone:string) {
   }))
 }
 
-export async function issueCounterOrder(key:string, name:string, phone:string,store:string,buyer:string|null,preview:boolean,
+export async function issueCounterOrder(key:string, name:string, phone:string,store:string,_buyer:string|null,preview:boolean,
   lines:{id:string,unit:string,price:number,qty:number,factor:number}[]) {
   const ctx = await seller()
   if (!ctx || !Array.isArray(lines) || !lines.length || lines.length > 200 ||
@@ -80,38 +66,13 @@ export async function issueCounterOrder(key:string, name:string, phone:string,st
       !name.trim() || typeof store!=="string" || store.length>100 || typeof preview!=="boolean" || /[<>]/.test(name+store) || !/^07\d{9}$/.test(phone))
     return {error:"تحقق من الصلاحيات والاسم ورقم الهاتف وعدد البنود."}
 
-  let finalName = name.trim()
-  let finalStore = store.trim()
-  if (buyer) {
-    const { data: profile, error: profErr } = await supabaseAdmin
-      .from("profiles")
-      .select("id, full_name, store_name, phone")
-      .eq("id", buyer)
-      .in("role", ["guest", "buyer"])
-      .single()
-
-    if (profErr || !profile || profile.phone !== phone) {
-      return { error: "تعذر مطابقة الحساب المسجّل مع رقم الهاتف." }
-    }
-
-    const profileName = (profile.full_name || "").trim()
-    const profileStore = (profile.store_name || "").trim()
-    if (
-      (profileName !== "" && finalName !== profileName) ||
-      (profileStore !== "" && finalStore !== "" && finalStore !== profileStore)
-    ) {
-      return {
-        error:
-          "بيانات المشتري لا تطابق الحساب المسجّل بهذا الهاتف. اعتمد بيانات الحساب المسجّل أو صحّح رقم الهاتف.",
-      }
-    }
-    if (profileName) finalName = profileName
-    if (profileStore) finalStore = profileStore
-  }
+  // عزل مشتري الفاتورة الحضورية دائماً كمشتري عابر (بدون ربط بأي حساب مسجّل)
+  const finalName = name.trim()
+  const finalStore = store.trim()
 
   const {data,error} = await supabaseAdmin.rpc("issue_counter_order", {
     p_actor:ctx.userId, p_merchant:ctx.merchantId, p_key:key,
-    p_store:finalStore,p_buyer:buyer,p_preview:preview,p_name:finalName, p_phone:phone,
+    p_store:finalStore,p_buyer:null,p_preview:preview,p_name:finalName, p_phone:phone,
     p_lines:lines.map(({id,unit,price,qty,factor}) => ({id,unit,price,qty,factor}))
   })
   if (error) return {error:error.code === "P0001" && error.message.startsWith("حضوري")

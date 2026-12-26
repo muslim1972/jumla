@@ -34,6 +34,7 @@ export default async function AdminPage() {
   let adRequests: any[] = []
   let totalPaidRevenue = 0
   let totalUnpaidRevenue = 0
+  let adVisibility: any = null
 
   try {
     const [
@@ -44,7 +45,8 @@ export default async function AdminPage() {
       { data: bannerList },
       { data: topBannerList },
       { data: adRequestList },
-      { data: billingList }
+      { data: billingList },
+      { data: settingsRow }
     ] = await Promise.all([
       supabase.from("profiles").select("*").order("created_at", { ascending: false }).limit(500),
       supabase.from("products").select("*", { count: "exact", head: true }).limit(500),
@@ -53,8 +55,10 @@ export default async function AdminPage() {
       supabase.from("banners").select("*").order("created_at", { ascending: false }).limit(500),
       supabase.from("top_banners").select("*").order("created_at", { ascending: false }).limit(500),
       supabase.from("ad_requests").select("*").order("created_at", { ascending: false }).limit(500),
-      supabase.from("merchant_billings").select("amount_due, status").limit(500)
+      supabase.from("merchant_billings").select("amount_due, status").limit(500),
+      supabaseAdmin.from("app_settings").select("*").eq("id", 1).maybeSingle()
     ])
+    adVisibility = settingsRow?.ad_visibility ?? null
 
     if (profileList) {
       // جلب إحداثيات الموقع للحسابات المعلقة من بيانات التسجيل (auth.users metadata) عند غيابها في profiles
@@ -117,6 +121,7 @@ export default async function AdminPage() {
       initialAdRequests={adRequests}
       initialPaidRevenue={totalPaidRevenue}
       initialUnpaidRevenue={totalUnpaidRevenue}
+      initialAdVisibility={adVisibility}
     />
   )
 }

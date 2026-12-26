@@ -70,14 +70,25 @@ export default async function Home() {
 
   let products: any[] = []
   if (merchantIds.length > 0) {
-    const { data: merchants, error: merchantsError } = await supabase
+    let merchants: any[] | null = null
+    const { data: merchantsWithAvatar, error: merchantsError } = await supabase
       .from('profiles')
-      .select('id, full_name, delivery_fee, role')
+      .select('id, full_name, delivery_fee, role, avatar_url')
       .in('id', merchantIds)
       .eq('role', 'merchant')
 
     if (merchantsError) {
-      console.error("[الرئيسية] فشل جلب التجار المجهّزين:", merchantsError)
+      const { data: merchantsFallback, error: fallbackError } = await supabase
+        .from('profiles')
+        .select('id, full_name, delivery_fee, role')
+        .in('id', merchantIds)
+        .eq('role', 'merchant')
+      if (fallbackError) {
+        console.error("[الرئيسية] فشل جلب التجار المجهّزين:", fallbackError)
+      }
+      merchants = merchantsFallback
+    } else {
+      merchants = merchantsWithAvatar
     }
 
     const merchantsMap = new Map((merchants || []).map((m) => [m.id, m]))

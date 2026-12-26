@@ -677,3 +677,20 @@ npm run build
      - `src/features/orders/components/counter-sale.tsx`: إضافة `min-w-0 w-full` و`overflow-x-hidden` وإعادة ترتيب صف البند بسطرين لمنع أي قصّ أفقي على الهاتف، ومزامنة حقول الاسم والأسواق تلقائياً مع الحساب المسجّل عند تأكيد الهوية وقفل تعديلهما أثناء الربط مع تنبيه واضح عند التعارض.
      - `src/features/orders/actions/counter.ts`: تحقق خادمي في `issueCounterOrder` يرفض ربط فاتورة بحساب مسجل إذا تعارض الاسم أو اسم المتجر المرسل مع ملفه الشخصي في `profiles`.
   4. **الحوكمة والاختبارات:** تسجيل الملفين الجديدين ضمن نواة `FE-CORE-01` في `bricks/registry.json`، وإضافة `tests/date-format.test.mjs` ضمن `npm test`.
+
+
+### [2026-12-26] DEC-66: صور البروفايل الشاملة، التحكم الديناميكي بأماكن الإعلانات، تقييم جميع الموظفين، إصلاح قنوات التواصل، وعزل مشتري الفاتورة الحضورية
+- **الدافع (بإقرار مجلس المداولة الخماسية بمشاركة د. مارتن كليبمان وتروي هانت ولوك روبلوفسكي):**
+  1. تمكين تاجر الجملة المورد وتاجر التجزئة وجميع الموظفين من رفع/تغيير/حذف صورة البروفايل وإظهارها للجميع في صفحاتهم والترويسة ودليل المجهزين والتقييمات وتفاصيل المستخدم.
+  2. تمكين المشرف العام من التحكم الديناميكي بإظهار/إخفاء الإعلان العلوي والسفلي لكل صفحة في التطبيق عبر قائمة منسدلة ومربعي اختيار مع تحرير المساحات الفارغة تلقائياً عند الإخفاء.
+  3. توسيع لوحة تقييم أداء الموظفين لتشمل جميع أصناف الموظفين (الدعم الفني، إدارة المواد، التوصيل، وموظفي التجار) باستخدام استعلامات دُفعية متوازية (OPS-05).
+  4. إصلاح خطأ `facebook_link` في إعدادات التواصل والدعم الفني عبر استكمال أعمدة `app_settings` والسماح بالحفظ الجزئي لأي قناة (مثل واتساب فقط).
+  5. عزل مشتري الفاتورة الحضورية كمشتري عابر حصراً (`user_id = NULL`, `is_credit = false`) وعدم ربطه بأي حساب مسجّل حتى عند تطابق الاسم أو الهاتف.
+- **التنفيذ المعماري:**
+  1. `scripts/migrations/DEC-66-platform-upgrades.sql`: إضافة `profiles.avatar_url`، وبوكت `avatars` مع سياسات RLS، وأعمدة `app_settings` (`whatsapp_number`, `telegram_link`, `facebook_link`, `ad_visibility`, `updated_at`)، وتحديث دالة `issue_counter_order` لفرض `user_id = NULL` حتمياً.
+  2. `src/features/user/actions/avatar-actions.ts` و`src/features/user/components/profile/avatar-uploader.tsx`: رفع آمن متحقق منه عبر Magic Bytes (JPG/PNG/WebP بحد 2MB) مع حذف الصورة السابقة، مدمج في `ProfileInfoForm` و`MerchantSettings` ومعروض في `FloatingTopRight` و`/store/[merchantId]` و`ProductExplorer` و`AdminUserDetails` مع fallback آمن قبل الترحيل.
+  3. `src/lib/ad-visibility.ts` و`src/components/global/ad-layout-shell.tsx` و`src/features/admin/components/ad-visibility-tab.tsx`: خريطة صفحات التطبيق وغلاف ديناميكي يتحكم بالإعلانات وحشو `<main>` السفلي، وتبويبة «أماكن الإعلانات» للأدمن مع إبطال فوري لكاش `app-settings` عبر `revalidateTag("app-settings", "max")`.
+  4. `src/features/admin/actions/employee-productivity-actions.ts` و`src/features/admin/components/materials-productivity.tsx`: جلب دُفعي متوازٍ لأداء جميع الموظفين مع فلاتر مصنّفة وبطاقات تفصيلية.
+  5. `src/features/admin/actions.ts` و`contact-settings-tab.tsx` و`contact-settings-modal.tsx` و`floating-app-menu.tsx`: قبول الحفظ الجزئي لقنوات التواصل مع تحقق آمن للروابط وإظهار واتساب الدعم في القائمة العائمة.
+  6. `src/features/orders/actions/counter.ts` و`src/features/orders/components/counter-sale.tsx`: إزالة مطابقة وربط الحسابات المسجلة وتثبيت المشتري العابر في الواجهة والخادم.
+  7. إضافة اختبار `tests/ad-visibility.test.mjs` وتسجيل الملفات الجديدة في `bricks/registry.json`.

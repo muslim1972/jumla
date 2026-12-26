@@ -36,7 +36,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { cn } from "@/lib/utils"
 import { ContactSettingsModal } from "@/features/admin/components/contact-settings-modal"
 import { ContactSettingsTab } from "@/features/admin/components/contact-settings-tab"
-import { Sparkles, ChevronLeft, ChevronRight } from "lucide-react"
+import { AdVisibilityTab } from "@/features/admin/components/ad-visibility-tab"
+import type { AdVisibilityConfig } from "@/lib/ad-visibility"
+import { Sparkles, ChevronLeft, ChevronRight, LayoutTemplate } from "lucide-react"
 import { MerchantBillingAdmin } from "@/features/admin/components/merchant-billing-admin"
 import { AdminActiveOrders } from "./admin-active-orders"
 import { AdminUserDetails } from "@/features/admin/components/admin-user-details"
@@ -123,7 +125,7 @@ const GRADIENT_PRESETS = [
 ]
 
 
-export type AdminTab = "overview" | "paidBanners" | "banners" | "users" | "merchantBilling" | "productivity" | "catalogImport" | "contactSettings"
+export type AdminTab = "overview" | "paidBanners" | "banners" | "adVisibility" | "users" | "merchantBilling" | "productivity" | "catalogImport" | "contactSettings"
 
 export interface AdminClientProps {
   initialProfiles: Profile[]
@@ -135,6 +137,7 @@ export interface AdminClientProps {
   initialAdRequests: AdRequest[]
   initialPaidRevenue: number
   initialUnpaidRevenue: number
+  initialAdVisibility?: AdVisibilityConfig | null
 }
 
 export function AdminClient({
@@ -146,7 +149,8 @@ export function AdminClient({
   initialTopBanners,
   initialAdRequests,
   initialPaidRevenue,
-  initialUnpaidRevenue
+  initialUnpaidRevenue,
+  initialAdVisibility
 }: AdminClientProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -534,6 +538,17 @@ export function AdminClient({
                   {banners.length}
                 </span>
               )}
+            </button>
+
+            <button 
+              onClick={() => setActiveTab("adVisibility")}
+              className={cn(
+                "px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap",
+                activeTab === "adVisibility" ? "bg-card text-brand-blue dark:text-foreground shadow-xs border border-border/50" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <LayoutTemplate className="w-3.5 h-3.5 text-brand-orange" />
+              أماكن الإعلانات
             </button>
 
             <button 
@@ -1702,6 +1717,11 @@ export function AdminClient({
             <CatalogImportTab />
           </div>
         )}
+
+      {/* AD VISIBILITY TAB */}
+      {activeTab === "adVisibility" && (
+        <AdVisibilityTab initialConfig={initialAdVisibility} />
+      )}
 
       {/* CONTACT SETTINGS TAB */}
       {activeTab === "contactSettings" && (

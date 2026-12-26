@@ -41,7 +41,13 @@ const DEFAULT_BANNERS: Banner[] = [
   }
 ]
 
-export function PromoBanners({ initialBanners }: { initialBanners?: Banner[] }) {
+export function PromoBanners({
+  initialBanners,
+  forceVisible = false,
+}: {
+  initialBanners?: Banner[]
+  forceVisible?: boolean
+}) {
   const [banners] = useState<Banner[]>(
     initialBanners && initialBanners.length > 0 ? initialBanners : DEFAULT_BANNERS
   )
@@ -69,7 +75,7 @@ export function PromoBanners({ initialBanners }: { initialBanners?: Banner[] }) 
   }
 
   // إخفاء الإعلان السفلي في صفحات المتجر ولوحات التحكم وصفحات الدخول وإنشاء الحساب
-  if (pathname === '/' || pathname?.startsWith('/store/') || pathname?.startsWith('/dashboard') || pathname?.startsWith('/admin') || pathname?.startsWith('/support') || pathname === '/login' || pathname === '/register') return null
+  if (!forceVisible && (pathname === '/' || pathname?.startsWith('/store/') || pathname?.startsWith('/dashboard') || pathname?.startsWith('/admin') || pathname?.startsWith('/support') || pathname === '/login' || pathname === '/register')) return null
 
   if (banners.length === 0) return null
 

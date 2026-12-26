@@ -50,7 +50,13 @@ const DEFAULT_ANNOUNCEMENTS = [
   }
 ]
 
-export function TopAnnouncementBar({ initialBanners }: { initialBanners: TopBanner[] }) {
+export function TopAnnouncementBar({
+  initialBanners,
+  forceVisible = false,
+}: {
+  initialBanners: TopBanner[]
+  forceVisible?: boolean
+}) {
   const [banners, setBanners] = useState<TopBanner[]>(initialBanners)
   const [activeIndex, setActiveIndex] = useState(0)
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -123,7 +129,7 @@ export function TopAnnouncementBar({ initialBanners }: { initialBanners: TopBann
     setIsModalOpen(true)
   }
 
-  if (pathname === '/' || pathname?.startsWith('/store/') || pathname?.startsWith('/dashboard') || pathname?.startsWith('/admin') || pathname?.startsWith('/support')) return null
+  if (!forceVisible && (pathname === '/' || pathname?.startsWith('/store/') || pathname?.startsWith('/dashboard') || pathname?.startsWith('/admin') || pathname?.startsWith('/support'))) return null
 
   if (activeItems.length === 0) return null
 

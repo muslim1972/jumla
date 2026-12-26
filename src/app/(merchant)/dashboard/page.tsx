@@ -2,6 +2,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { createClient } from "@/utils/supabase/server"
 import { redirect } from "next/navigation"
 import { getActorContext, resolveStaffHome } from "@/features/staff/lib/guard"
+import { getCurrentProfile } from "@/lib/app-context"
 import { MerchantSettings } from "@/features/merchant/components/merchant-settings"
 import { AlertCircle, TrendingUp, PackageX, DollarSign, Target } from "lucide-react"
 import { MerchantProductsList } from "@/features/merchant/components/merchant-products-list"
@@ -16,12 +17,13 @@ export default async function DashboardPage() {
     redirect(resolveStaffHome(actorCtx.permissions))
   }
 
-  const [profileResponse, productsResponse, ordersResponse, categoriesResponse] = await Promise.all([
+  const [profileResponse, currentProfile, productsResponse, ordersResponse, categoriesResponse] = await Promise.all([
     supabase
       .from('profiles')
       .select('delivery_fee, support_phone, free_delivery_threshold')
       .eq('id', user?.id)
       .single(),
+    getCurrentProfile(),
     supabase
       .from('products')
       .select('*, categories(name)')
@@ -85,6 +87,7 @@ export default async function DashboardPage() {
           initialDeliveryFee={profile?.delivery_fee}
           initialSupportPhone={profile?.support_phone}
           initialFreeDeliveryThreshold={profile?.free_delivery_threshold}
+          initialAvatarUrl={currentProfile.avatarUrl}
         />
         {!isProfileComplete && (
           <div className="p-2 bg-destructive/10 border border-destructive/20 rounded-xl flex gap-2 items-start text-destructive text-xs">

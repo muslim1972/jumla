@@ -16,7 +16,7 @@ import {
   X,
   CheckCircle2,
 } from "lucide-react"
-import { counterCatalog, issueCounterOrder, matchCounterBuyer, directSales } from "../actions/counter"
+import { counterCatalog, issueCounterOrder, directSales } from "../actions/counter"
 import { roundTo250 } from "@/lib/round-to-250"
 import { cn } from "@/lib/utils"
 
@@ -46,27 +46,10 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [store, setStore] = useState("")
-  const [match, setMatch] = useState<Awaited<ReturnType<typeof matchCounterBuyer>>>()
   const [review, setReview] = useState<number>()
-  const [linked, link] = useState(false)
   const [error, warn] = useState("")
   const [busy, setBusy] = useState(false)
   const [request, setRequest] = useState("")
-
-  useEffect(() => {
-    if (!open) return
-    let current = true
-    matchCounterBuyer(name, phone, store)
-      .then((m) => {
-        if (current) setMatch(m)
-      })
-      .catch(() => {
-        if (current) setMatch(null)
-      })
-    return () => {
-      current = false
-    }
-  }, [name, phone, store, open])
 
   useEffect(() => {
     if (!open || !searchOpen) return
@@ -95,12 +78,6 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [open, receipt, busy])
-
-  function resetMatch() {
-    setMatch(undefined)
-    link(false)
-    warn("")
-  }
 
   function change(p: Product, qty: number) {
     const others = lines.filter((l) => keyOf(l) !== keyOf(p))
@@ -135,7 +112,7 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
         name,
         phone,
         store,
-        match?.buyer?.id ?? null,
+        null,
         review === undefined,
         lines
       )
@@ -145,7 +122,6 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
         const issuedLines = [...lines]
         setReview(undefined)
         setStore("")
-        resetMatch()
         setLines([])
         setName("")
         setPhone("")
@@ -231,14 +207,12 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
                 {/* بيانات المشتري المدمجة */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   <input
-                    className={cn(compactInput, linked && "bg-muted/50 text-muted-foreground cursor-not-allowed")}
+                    className={compactInput}
                     aria-label="اسم الزبون"
                     placeholder="اسم المشتري *"
                     maxLength={100}
-                    readOnly={linked}
                     value={name}
                     onChange={(e) => {
-                      link(false)
                       warn("")
                       setName(e.target.value)
                     }}
@@ -252,116 +226,28 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
                     maxLength={11}
                     value={phone}
                     onChange={(e) => {
-                      resetMatch()
+                      warn("")
                       setPhone(normalizeDigits(e.target.value))
                     }}
                   />
                   <input
-                    className={cn(
-                      compactInput,
-                      "col-span-2 sm:col-span-1",
-                      linked && "bg-muted/50 text-muted-foreground cursor-not-allowed"
-                    )}
+                    className={cn(compactInput, "col-span-2 sm:col-span-1")}
                     placeholder="اسم الأسواق (اختياري)"
                     aria-label="اسم الأسواق"
                     maxLength={100}
-                    readOnly={linked}
                     value={store}
                     onChange={(e) => {
-                      link(false)
                       warn("")
                       setStore(e.target.value)
                     }}
                   />
                 </div>
 
-                {/* حالة التحقق من المشتري */}
+                {/* شارة عزل المشتري الحضوري كمشتري عابر حصراً */}
                 <div role="status" className="text-[11px]">
-                  {match === undefined ? (
-                    <div className="px-2.5 py-1.5 rounded-lg bg-muted/50 text-muted-foreground">
-                      جارٍ التحقق من بيانات المشتري…
-                    </div>
-                  ) : !match ? (
-                    <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300">
-                      تعذّر التحقق من المشتري
-                    </div>
-                  ) : match.ambiguous ? (
-                    <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold">
-                      رقم الهاتف مرتبط بأكثر من حساب. راجع الرقم.
-                    </div>
-                  ) : match.buyer ? (() => {
-                    const buyerName = (match.buyer.full_name || "").trim()
-                    const buyerStore = (match.buyer.store_name || "").trim()
-                    const hasMismatch =
-                      (name.trim() !== "" && buyerName !== "" && name.trim() !== buyerName) ||
-                      (store.trim() !== "" && buyerStore !== "" && store.trim() !== buyerStore)
-
-                    return (
-                      <div className={cn(
-                        "rounded-lg px-2.5 py-2 border space-y-1.5",
-                        linked
-                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
-                          : hasMismatch
-                            ? "bg-amber-500/10 text-amber-800 dark:text-amber-200 border-amber-500/30"
-                            : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
-                      )}>
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span>
-                            رقم الهاتف مسجّل باسم: <b>{buyerName}</b>
-                            {buyerStore ? ` · ${buyerStore}` : ""}
-                          </span>
-                          {linked && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                link(false)
-                                phoneInputRef.current?.focus()
-                              }}
-                              className="text-[10px] font-black underline text-foreground hover:text-brand-orange shrink-0"
-                            >
-                              فك الربط وتغيير الرقم
-                            </button>
-                          )}
-                        </div>
-
-                        {!linked && hasMismatch && (
-                          <p className="text-[10px] font-bold leading-relaxed">
-                            الاسم أو الماركت المكتوب يختلف عن صاحب الرقم المسجّل. إن كان مشترياً آخر غيّر رقم الهاتف، وإلا اعتمد بيانات الحساب المسجّل.
-                          </p>
-                        )}
-
-                        {!linked && (
-                          <label className="flex items-center gap-2 cursor-pointer font-bold">
-                            <input
-                              type="checkbox"
-                              className="accent-emerald-600 shrink-0"
-                              checked={linked}
-                              onChange={(e) => {
-                                const checked = e.target.checked
-                                if (checked) {
-                                  if (buyerName) setName(buyerName)
-                                  setStore(buyerStore)
-                                  warn("")
-                                }
-                                link(checked)
-                              }}
-                            />
-                            <span className="leading-snug">
-                              تأكيد الهوية واعتماد بيانات الحساب المسجّل وإضافة الفاتورة إلى قوائمه
-                            </span>
-                          </label>
-                        )}
-                      </div>
-                    )
-                  })() : match.similar ? (
-                    <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300">
-                      يوجد حساب باسم مطابق. تحقق من الهاتف، وإلا ستُحفظ كبيع مباشر دون ربط.
-                    </div>
-                  ) : (
-                    <div className="px-2.5 py-1 rounded-lg bg-muted/40 text-muted-foreground">
-                      مشتري عابر · تُحفظ الفاتورة في سجل البيع المباشر
-                    </div>
-                  )}
+                  <div className="px-2.5 py-1.5 rounded-lg bg-muted/40 text-muted-foreground border border-border/50">
+                    مشتري عابر · تُحفظ الفاتورة في سجل البيع المباشر فقط ولا تُربط بأي حساب مسجّل
+                  </div>
                 </div>
 
                 {/* حقل البحث عن المواد القابل للطي */}
@@ -564,9 +450,6 @@ export function FloatingCounterSale({ issuerName }: { issuerName?: string }) {
                   disabled={
                     !name.trim() ||
                     !/^07\d{9}$/.test(phone) ||
-                    !match ||
-                    match.ambiguous ||
-                    (!!match.buyer && !linked) ||
                     !total ||
                     lines.some((l) => !l.qty) ||
                     busy

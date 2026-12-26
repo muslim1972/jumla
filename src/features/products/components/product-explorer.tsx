@@ -30,6 +30,7 @@ interface Product {
   profiles: {
     full_name: string | null
     delivery_fee: number | null
+    avatar_url?: string | null
   } | null
   category_id?: string | null
   stock_quantity?: number
@@ -202,14 +203,15 @@ export function ProductExplorer({
   // تجميع المجهزين لعرضهم في تبويب دليل المجهزين
   const groupedMerchants = useMemo(() => {
     if (!products) return []
-    const map = new Map<string, { merchantId: string; merchantName: string; deliveryFee: number | null; count: number }>()
+    const map = new Map<string, { merchantId: string; merchantName: string; avatarUrl: string | null; deliveryFee: number | null; count: number }>()
     
     products.forEach(p => {
       const mId = p.merchant_id
       const mName = p.profiles?.full_name || "مجهّز جملة معتمد"
+      const mAvatar = p.profiles?.avatar_url || null
       const dFee = p.profiles?.delivery_fee ?? 0
       if (!map.has(mId)) {
-        map.set(mId, { merchantId: mId, merchantName: mName, deliveryFee: dFee, count: 0 })
+        map.set(mId, { merchantId: mId, merchantName: mName, avatarUrl: mAvatar, deliveryFee: dFee, count: 0 })
       }
       map.get(mId)!.count += 1
     })
@@ -584,8 +586,12 @@ export function ProductExplorer({
                 className="bg-white rounded-2xl p-4 border border-slate-200 hover:border-[#d97706] hover:shadow-md transition-all flex items-center justify-between group"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-slate-100 group-hover:bg-[#0c1c2e] group-hover:text-white transition-colors flex items-center justify-center text-slate-700 text-xl font-bold">
-                    <Store className="w-6 h-6" />
+                  <div className="w-12 h-12 rounded-xl bg-slate-100 group-hover:bg-[#0c1c2e] group-hover:text-white transition-colors flex items-center justify-center text-slate-700 text-xl font-bold overflow-hidden border border-slate-200 shrink-0">
+                    {m.avatarUrl ? (
+                      <img src={m.avatarUrl} alt={m.merchantName} className="w-full h-full object-cover" />
+                    ) : (
+                      <Store className="w-6 h-6" />
+                    )}
                   </div>
                   <div>
                     <h3 className="font-black text-sm sm:text-base text-slate-900 group-hover:text-[#d97706] transition-colors">

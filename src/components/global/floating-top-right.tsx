@@ -18,11 +18,13 @@ const UserProfileModal = dynamic(
 export function FloatingTopRight({
   userRole,
   fullName,
+  avatarUrl,
   settings,
   cartCount
 }: {
   userRole?: string | null
   fullName?: string | null
+  avatarUrl?: string | null
   settings?: any
   cartCount?: number
 }) {
@@ -57,7 +59,20 @@ export function FloatingTopRight({
             className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 bg-background/95 backdrop-blur-md rounded-full text-[11px] sm:text-xs font-bold border shadow-sm transition-all hover:bg-muted hover:scale-105 active:scale-95"
             title="الملف الشخصي وإعدادات الحساب"
           >
-            <div className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.6)] animate-pulse shrink-0" />
+            <div className="relative shrink-0">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={fullName || "البروفايل"}
+                  className="w-5 h-5 sm:w-6 sm:h-6 rounded-full object-cover border border-border/60"
+                />
+              ) : (
+                <div className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.6)] animate-pulse" />
+              )}
+              {avatarUrl && (
+                <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-green-500 border border-background" />
+              )}
+            </div>
             <span className="truncate max-w-[85px] sm:max-w-none">
               {fullName ? fullName : "زائر"}
               {userRole === 'merchant' && <span className="mr-1 text-primary hidden sm:inline">(تاجر)</span>}
@@ -91,7 +106,8 @@ export function FloatingTopRight({
         isOpen={isProfileOpen} 
         setIsOpen={setIsProfileOpen} 
         userRole={userRole} 
-        fullName={fullName} 
+        fullName={fullName}
+        avatarUrl={avatarUrl}
       />
     </>
   )

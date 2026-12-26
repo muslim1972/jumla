@@ -14,8 +14,7 @@ export const metadata: Metadata = {
 };
 
 import { FloatingContactButton } from "@/components/global/floating-contact-button";
-import { TopAnnouncementBar } from "@/components/global/top-announcement-bar";
-import { PromoBanners } from "@/components/global/promo-banners";
+import { AdLayoutShell } from "@/components/global/ad-layout-shell";
 import { FloatingTopRight } from "@/components/global/floating-top-right";
 import { FloatingAppMenu } from "@/components/global/floating-app-menu"
 import { FloatingMenuProvider } from "@/components/global/floating-menu-provider";
@@ -36,7 +35,7 @@ export default async function RootLayout({
 }) {
   // استعلامات مغلّفة بـ React.cache — تُنفَّذ مرة واحدة لكل طلب وتُعاد استخدامها في (app)/layout
   // جلب المستخدم يجري داخلياً عبر getCurrentUser المخزّنة
-  const [{ role, fullName }, cartCount, settings, promoBanners, topBanners] = await Promise.all([
+  const [{ role, fullName, avatarUrl }, cartCount, settings, promoBanners, topBanners] = await Promise.all([
     getCurrentProfile(),
     getCartCount(),
     getAppSettings(),
@@ -69,16 +68,19 @@ export default async function RootLayout({
             <FloatingTopRight 
               userRole={role} 
               fullName={fullName} 
+              avatarUrl={avatarUrl}
               settings={settings}
               cartCount={cartCount}
             />
           </FloatingMenuProvider>
-          <TopAnnouncementBar initialBanners={topBanners} />
-          <main className="flex-1 pb-28 sm:pb-36">
+          <AdLayoutShell
+            userRole={role}
+            topBanners={topBanners}
+            promoBanners={promoBanners}
+            adVisibility={settings?.ad_visibility}
+          >
             {children}
-          </main>
-          
-          <PromoBanners initialBanners={promoBanners} />
+          </AdLayoutShell>
         </ThemeProvider>
       </body>
     </html>

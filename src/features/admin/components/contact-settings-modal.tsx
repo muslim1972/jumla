@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
-import { Loader2, Phone, MessageCircle, Send, Globe } from "lucide-react"
+import { Loader2, Phone, MessageCircle, Send, Globe, AlertCircle } from "lucide-react"
 import { updateContactSettings } from "@/features/admin/actions"
 import { createClient } from "@/utils/supabase/client"
 
@@ -17,6 +17,7 @@ interface ContactSettingsModalProps {
 export function ContactSettingsModal({ open, onOpenChange }: ContactSettingsModalProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [isFetching, setIsFetching] = useState(true)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [formData, setFormData] = useState({
     whatsapp_number: "",
     support_phone: "",
@@ -58,18 +59,18 @@ export function ContactSettingsModal({ open, onOpenChange }: ContactSettingsModa
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
+    setErrorMessage(null)
 
     try {
       const result = await updateContactSettings(formData)
       if (result.error) {
-        alert(result.error)
+        setErrorMessage(result.error)
       } else {
-        alert("تم حفظ الإعدادات بنجاح")
         onOpenChange(false)
       }
     } catch (error) {
       console.error(error)
-      alert("حدث خطأ أثناء الحفظ")
+      setErrorMessage("حدث خطأ أثناء الحفظ")
     } finally {
       setIsLoading(false)
     }
@@ -91,6 +92,12 @@ export function ContactSettingsModal({ open, onOpenChange }: ContactSettingsModa
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 py-4">
+            {errorMessage && (
+              <div className="p-2.5 bg-red-500/10 border border-red-500/25 rounded-lg text-xs font-bold text-red-600 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="whatsapp_number" className="flex items-center gap-2">
                 <MessageCircle className="w-4 h-4 text-emerald-500" />

@@ -69,8 +69,16 @@ export function AdminUserDetails({ open, onOpenChange, userId }: AdminUserDetail
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-black flex items-center gap-2 text-primary">
-            <User className="w-6 h-6" />
+          <DialogTitle className="text-2xl font-black flex items-center gap-3 text-primary">
+            {data?.profile?.avatar_url ? (
+              <img
+                src={data.profile.avatar_url}
+                alt={data.profile?.full_name || "البروفايل"}
+                className="w-9 h-9 rounded-full object-cover border border-border shrink-0"
+              />
+            ) : (
+              <User className="w-6 h-6" />
+            )}
             تفاصيل الحساب
           </DialogTitle>
         </DialogHeader>

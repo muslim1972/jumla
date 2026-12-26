@@ -100,19 +100,37 @@ export default async function StorePage({ params, searchParams }: {
 
   if (reviewsData && reviewsData.length > 0) {
     const raterIds = Array.from(new Set(reviewsData.map(r => r.rater_id)));
-    const { data: ratersProfiles } = await supabase
+    let ratersProfiles: any[] | null = null;
+    const { data: ratersWithAvatar, error: ratersErr } = await supabase
       .from('profiles')
-      .select('id, full_name, store_name')
+      .select('id, full_name, store_name, avatar_url')
       .in('id', raterIds);
 
-    const raterMap = new Map((ratersProfiles || []).map(p => [p.id, p.store_name || p.full_name || 'صاحب ماركت']));
+    if (ratersErr) {
+      const { data: ratersFallback } = await supabase
+        .from('profiles')
+        .select('id, full_name, store_name')
+        .in('id', raterIds);
+      ratersProfiles = ratersFallback;
+    } else {
+      ratersProfiles = ratersWithAvatar;
+    }
+
+    const raterMap = new Map((ratersProfiles || []).map(p => [
+      p.id,
+      {
+        name: p.store_name || p.full_name || 'صاحب ماركت',
+        avatarUrl: p.avatar_url || null,
+      }
+    ]));
 
     reviews = reviewsData.map(r => ({
       id: r.id,
       rating: r.rating,
       comment: r.comment,
       created_at: r.created_at,
-      reviewerName: raterMap.get(r.rater_id) || 'صاحب ماركت'
+      reviewerName: raterMap.get(r.rater_id)?.name || 'صاحب ماركت',
+      reviewerAvatarUrl: raterMap.get(r.rater_id)?.avatarUrl || null,
     }));
   }
 

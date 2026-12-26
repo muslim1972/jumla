@@ -460,8 +460,13 @@ test("removes the cart route's extra top padding below the announcement banner",
 })
 
 test("removes duplicate cart scroll padding while preserving the fixed-ad safe area", () => {
+  const adLayoutShellSource = readFileSync(
+    new URL("../src/components/global/ad-layout-shell.tsx", import.meta.url),
+    "utf8",
+  )
   assert.ok(!cartClientSource.includes("pb-[140px]"))
-  assert.ok(rootLayoutSource.includes('className="flex-1 pb-28 sm:pb-36"'))
+  assert.ok(rootLayoutSource.includes("<AdLayoutShell"))
+  assert.ok(adLayoutShellSource.includes('"pb-28 sm:pb-36"'))
 })
 
 test("places quantity and delete controls above the item total in a compact left column", () => {

@@ -13,9 +13,10 @@ interface UserProfileModalProps {
   setIsOpen: (open: boolean) => void
   userRole?: string | null
   fullName?: string | null
+  avatarUrl?: string | null
 }
 
-export function UserProfileModal({ isOpen, setIsOpen, userRole, fullName }: UserProfileModalProps) {
+export function UserProfileModal({ isOpen, setIsOpen, userRole, fullName, avatarUrl }: UserProfileModalProps) {
   // مستمع الإغلاق عند تسجيل الخروج
   useEffect(() => {
     const handleLogout = () => setIsOpen(false)
@@ -46,7 +47,7 @@ export function UserProfileModal({ isOpen, setIsOpen, userRole, fullName }: User
         </div>
 
         <div className="p-6 space-y-8 max-h-[80vh] overflow-y-auto">
-          <ProfileInfoForm isOpen={isOpen} fullName={fullName} />
+          <ProfileInfoForm isOpen={isOpen} fullName={fullName} initialAvatarUrl={avatarUrl} />
 
           <div className="h-px bg-border w-full" />
 

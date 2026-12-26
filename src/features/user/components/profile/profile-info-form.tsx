@@ -1,14 +1,25 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { User, Trash2, Loader2, CheckCircle2, AlertCircle, MapPin } from "lucide-react"
 import { createClient } from "@/utils/supabase/client"
 import { translateError, StatusMessage } from "./types"
+import { AvatarUploader } from "./avatar-uploader"
 
-export function ProfileInfoForm({ isOpen, fullName }: { isOpen: boolean, fullName?: string | null }) {
+export function ProfileInfoForm({
+  isOpen,
+  fullName,
+  initialAvatarUrl,
+}: {
+  isOpen: boolean
+  fullName?: string | null
+  initialAvatarUrl?: string | null
+}) {
+  const router = useRouter()
   const [newFullName, setNewFullName] = useState(fullName || "")
   const [addressText, setAddressText] = useState("")
   const [gpsLink, setGpsLink] = useState("")
@@ -66,7 +77,7 @@ export function ProfileInfoForm({ isOpen, fullName }: { isOpen: boolean, fullNam
           data: { full_name: newFullName.trim() }
         })
         setNameMessage({ type: 'success', text: 'تم تحديث الاسم بنجاح!' })
-        setTimeout(() => window.location.reload(), 1500)
+        router.refresh()
       } else {
         setNameMessage({ type: 'error', text: translateError(profileError.message) || "حدث خطأ أثناء تحديث الاسم" })
       }
@@ -153,6 +164,11 @@ export function ProfileInfoForm({ isOpen, fullName }: { isOpen: boolean, fullNam
 
   return (
     <>
+      {/* قسم صورة البروفايل */}
+      <AvatarUploader initialAvatarUrl={initialAvatarUrl} variant="full" label="صورة البروفايل" />
+
+      <div className="h-px bg-border w-full" />
+
       {/* قسم تعديل الاسم */}
       <div className="space-y-3">
         <div className="flex items-center gap-2 text-brand-orange font-bold">

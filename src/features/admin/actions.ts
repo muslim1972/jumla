@@ -1,13 +1,35 @@
 "use server"
 
 import { createClient } from "@/utils/supabase/server"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
+import { VALID_AD_PAGE_KEYS, type AdPageKey, type AdVisibilityConfig } from "@/lib/ad-visibility"
+
+function sanitizeOptionalUrl(raw: string | null | undefined, label: string): { value: string | null; error?: string } {
+  const trimmed = (raw ?? "").trim()
+  if (!trimmed) return { value: null }
+
+  const lower = trimmed.toLowerCase()
+  if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:")) {
+    return { value: null, error: `رابط ${label} غير آمن` }
+  }
+
+  const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(normalized)
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return { value: null, error: `رابط ${label} غير صالح` }
+    }
+    return { value: parsed.toString() }
+  } catch {
+    return { value: null, error: `صيغة رابط ${label} غير صحيحة` }
+  }
+}
 
 export async function updateContactSettings(data: {
-  whatsapp_number: string
-  support_phone: string
-  telegram_link: string
-  facebook_link: string
+  whatsapp_number?: string
+  support_phone?: string
+  telegram_link?: string
+  facebook_link?: string
 }) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -24,26 +46,87 @@ export async function updateContactSettings(data: {
     return { error: "صلاحيات غير كافية" }
   }
 
+  const telegramCheck = sanitizeOptionalUrl(data.telegram_link, "التيليجرام")
+  if (telegramCheck.error) return { error: telegramCheck.error }
+
+  const facebookCheck = sanitizeOptionalUrl(data.facebook_link, "الفيسبوك")
+  if (facebookCheck.error) return { error: facebookCheck.error }
+
+  const whatsappClean = (data.whatsapp_number ?? "").trim() || null
+  const supportPhoneClean = (data.support_phone ?? "").trim() || null
+
   try {
-    const { error } = await supabase
+    const { error } = await supabaseAdmin
       .from('app_settings')
       .upsert({
         id: 1,
-        whatsapp_number: data.whatsapp_number,
-        support_phone: data.support_phone,
-        telegram_link: data.telegram_link,
-        facebook_link: data.facebook_link,
+        whatsapp_number: whatsappClean,
+        support_phone: supportPhoneClean,
+        telegram_link: telegramCheck.value,
+        facebook_link: facebookCheck.value,
         updated_at: new Date().toISOString()
       }, { onConflict: 'id' })
 
     if (error) throw error
 
-    revalidatePath('/')
+    revalidateTag("app-settings", "max")
+    revalidatePath('/', 'layout')
     revalidatePath('/admin')
     return { success: true }
   } catch (error: any) {
     console.error("Update settings error:", error)
     return { error: error.message || "حدث خطأ غير متوقع" }
+  }
+}
+
+export async function updateAdVisibilitySettings(config: AdVisibilityConfig) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  if (!user) return { error: "غير مصرح لك بإجراء هذه العملية" }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .single()
+
+  if (profile?.role !== 'admin') {
+    return { error: "صلاحيات غير كافية" }
+  }
+
+  if (!config || typeof config !== "object" || Array.isArray(config)) {
+    return { error: "بيانات الإعدادات غير صالحة" }
+  }
+
+  const sanitized: Record<string, { top: boolean; bottom: boolean }> = {}
+  for (const [key, val] of Object.entries(config)) {
+    if (!VALID_AD_PAGE_KEYS.has(key as AdPageKey)) continue
+    if (!val || typeof val !== "object") continue
+    sanitized[key] = {
+      top: Boolean(val.top),
+      bottom: Boolean(val.bottom),
+    }
+  }
+
+  try {
+    const { error } = await supabaseAdmin
+      .from('app_settings')
+      .upsert({
+        id: 1,
+        ad_visibility: sanitized,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'id' })
+
+    if (error) throw error
+
+    revalidateTag("app-settings", "max")
+    revalidatePath('/', 'layout')
+    revalidatePath('/admin')
+    return { success: true }
+  } catch (error: any) {
+    console.error("Update ad visibility error:", error)
+    return { error: error.message || "تعذر حفظ إعدادات ظهور الإعلانات. تأكد من تطبيق ترحيل قاعدة البيانات (DEC-66)." }
   }
 }
 
@@ -158,12 +241,22 @@ export async function getAdminUserDetails(targetUserId: string) {
   try {
     // جلب البيانات بالتوازي (async-parallel best practice)
     const [profileResult, authResult, ordersResult, ratingsResult] = await Promise.all([
-      // 1. بيانات profiles
-      supabase
-        .from('profiles')
-        .select('id, full_name, role, phone, store_name, address, delivery_fee, assigned_merchants, banned_until, created_at')
-        .eq('id', targetUserId)
-        .single(),
+      // 1. بيانات profiles (مع fallback آمن قبل تطبيق الترحيل)
+      (async () => {
+        const res = await supabase
+          .from('profiles')
+          .select('id, full_name, role, phone, store_name, address, delivery_fee, assigned_merchants, banned_until, created_at, avatar_url')
+          .eq('id', targetUserId)
+          .single()
+        if (res.error) {
+          return supabase
+            .from('profiles')
+            .select('id, full_name, role, phone, store_name, address, delivery_fee, assigned_merchants, banned_until, created_at')
+            .eq('id', targetUserId)
+            .single()
+        }
+        return res
+      })(),
 
       // 2. بيانات المصادقة (بريد/هاتف/آخر تسجيل دخول)
       supabaseAdmin.auth.admin.getUserById(targetUserId),

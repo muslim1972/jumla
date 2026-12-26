@@ -5,14 +5,21 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Check, Loader2, Phone, Settings, ChevronDown, ChevronUp } from "lucide-react"
 import { updateMerchantSettings } from "@/app/(merchant)/dashboard/actions"
+import { AvatarUploader } from "@/features/user/components/profile/avatar-uploader"
 
 interface MerchantSettingsProps {
   initialDeliveryFee: number | null
   initialSupportPhone: string | null
   initialFreeDeliveryThreshold: number | null
+  initialAvatarUrl?: string | null
 }
 
-export function MerchantSettings({ initialDeliveryFee, initialSupportPhone, initialFreeDeliveryThreshold }: MerchantSettingsProps) {
+export function MerchantSettings({
+  initialDeliveryFee,
+  initialSupportPhone,
+  initialFreeDeliveryThreshold,
+  initialAvatarUrl,
+}: MerchantSettingsProps) {
   const [fee, setFee] = useState(initialDeliveryFee?.toString() || "")
   const [phone, setPhone] = useState(initialSupportPhone || "")
   const [threshold, setThreshold] = useState(initialFreeDeliveryThreshold?.toString() || "")
@@ -77,6 +84,11 @@ export function MerchantSettings({ initialDeliveryFee, initialSupportPhone, init
       
       {isOpen && (
         <div className="p-3 sm:p-4 flex flex-col gap-3 animate-in slide-in-from-top-2 duration-200">
+          <AvatarUploader
+            initialAvatarUrl={initialAvatarUrl}
+            variant="compact"
+            label="صورة المتجر / البروفايل"
+          />
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
             <Label htmlFor="free_delivery_threshold" className="text-primary font-bold text-xs whitespace-nowrap">الحد الأدنى للمشتريات ليكون التوصيل مجاني</Label>
             <div className="relative min-w-0">

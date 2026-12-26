@@ -19,21 +19,32 @@ export const getFullCurrentProfile = cache(async () => {
   if (!user) return null
 
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('profiles')
-    .select('role, full_name, parent_merchant_id, permissions, is_active, warehouse_enabled')
+    .select('role, full_name, parent_merchant_id, permissions, is_active, warehouse_enabled, avatar_url')
     .eq('id', user.id)
     .single()
+
+  if (error) {
+    // Fallback آمن قبل تطبيق ترحيل DEC-66 (في حال عدم وجود عمود avatar_url بعد)
+    const { data: fallback } = await supabase
+      .from('profiles')
+      .select('role, full_name, parent_merchant_id, permissions, is_active, warehouse_enabled')
+      .eq('id', user.id)
+      .single()
+    return fallback ? { ...fallback, avatar_url: null as string | null } : null
+  }
 
   return data ?? null
 })
 
-/** الملف الشخصي للمستخدم الحالي: الدور والاسم الكامل */
-export const getCurrentProfile = cache(async (): Promise<{ role: string | null; fullName: string | null }> => {
+/** الملف الشخصي للمستخدم الحالي: الدور والاسم الكامل وصورة البروفايل */
+export const getCurrentProfile = cache(async (): Promise<{ role: string | null; fullName: string | null; avatarUrl: string | null }> => {
   const profile = await getFullCurrentProfile()
   return {
     role: profile?.role || null,
     fullName: profile?.full_name || null,
+    avatarUrl: profile?.avatar_url || null,
   }
 })
 
@@ -68,7 +79,7 @@ const fetchCachedAppSettings = unstable_cache(
     return settings
   },
   ["app-settings-v1"],
-  { revalidate: 120 }
+  { revalidate: 120, tags: ["app-settings"] }
 )
 
 export const getAppSettings = cache(async () => {
