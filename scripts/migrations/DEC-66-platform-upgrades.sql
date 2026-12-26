@@ -2,10 +2,7 @@
 -- 1) إضافة صورة البروفايل (profiles.avatar_url) وبوكت التخزين avatars وسياسات RLS
 -- 2) استكمال أعمدة app_settings (قنوات التواصل + التحكم الديناميكي بظهور الإعلانات)
 -- 3) عزل مشتري الفاتورة الحضورية كمشتري عابر حصراً (user_id = NULL)
--- قابل لإعادة التنفيذ بأمان (Idempotent). يُنفّذ في Supabase SQL Editor.
-
-begin;
-set local lock_timeout = '5s';
+-- قابل لإعادة التنفيذ بأمان (Idempotent). متوافق مع منفّذ الترحيل scripts/warehouse/03-run-migrate.mjs و Supabase SQL Editor.
 
 -- 1. عمود صورة البروفايل لجميع المستخدمين
 alter table public.profiles
@@ -230,4 +227,3 @@ revoke all on function public.issue_counter_order(uuid,uuid,uuid,text,text,jsonb
 grant execute on function public.issue_counter_order(uuid,uuid,uuid,text,text,jsonb,text,uuid,boolean) to service_role;
 
 notify pgrst, 'reload schema';
-commit;
