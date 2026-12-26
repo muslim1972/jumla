@@ -13,7 +13,7 @@ export const getCurrentUser = cache(async () => {
   return user
 })
 
-/** الملف الشخصي الكامل للمستخدم الحالي — يُجلب مرة واحدة فقط لكل طلب عبر React.cache ويُعاد استخدامه في RootLayout وgetActorContext */
+/** الملف الشخصي الكامل للمستخدم الحالي — يُجلب مرة واحدة فقط لكل طلب عبر React.cache ويُعاد استخدامه في RootLayout وgetActorContext والصفحات */
 export const getFullCurrentProfile = cache(async () => {
   const user = await getCurrentUser()
   if (!user) return null
@@ -21,7 +21,7 @@ export const getFullCurrentProfile = cache(async () => {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('profiles')
-    .select('role, full_name, parent_merchant_id, permissions, is_active, warehouse_enabled, avatar_url')
+    .select('id, role, full_name, store_name, address, phone, parent_merchant_id, permissions, is_active, warehouse_enabled, avatar_url, delivery_fee, support_phone, free_delivery_threshold')
     .eq('id', user.id)
     .single()
 
@@ -29,7 +29,7 @@ export const getFullCurrentProfile = cache(async () => {
     // Fallback آمن قبل تطبيق ترحيل DEC-66 (في حال عدم وجود عمود avatar_url بعد)
     const { data: fallback } = await supabase
       .from('profiles')
-      .select('role, full_name, parent_merchant_id, permissions, is_active, warehouse_enabled')
+      .select('id, role, full_name, store_name, address, phone, parent_merchant_id, permissions, is_active, warehouse_enabled, delivery_fee, support_phone, free_delivery_threshold')
       .eq('id', user.id)
       .single()
     return fallback ? { ...fallback, avatar_url: null as string | null } : null
@@ -142,5 +142,80 @@ export const getTopBanners = cache(async () => {
     })
   } catch {
     return []
+  }
+})
+
+/** كتالوج السوق العام (المنتجات + الأقسام + التجار) — مخزّن سحابياً 60 ثانية ويُبطل فورياً بـ revalidateTag("storefront-catalog") */
+const fetchCachedStorefrontCatalog = unstable_cache(
+  async () => {
+    const [productsRes, categoriesRes, merchantsRes] = await Promise.all([
+      supabaseAdmin
+        .from('products')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(500),
+      supabaseAdmin.from('categories').select('id, name, icon_url'),
+      supabaseAdmin
+        .from('profiles')
+        .select('id, full_name, delivery_fee, role, avatar_url')
+        .eq('role', 'merchant'),
+    ])
+
+    let merchants = merchantsRes.data
+    if (merchantsRes.error) {
+      const fallback = await supabaseAdmin
+        .from('profiles')
+        .select('id, full_name, delivery_fee, role')
+        .eq('role', 'merchant')
+      merchants = (fallback.data || []).map((m) => ({ ...m, avatar_url: null }))
+    }
+
+    const rawProducts = (productsRes.data as any[]) || []
+    const merchantsMap = new Map((merchants || []).map((m) => [m.id, m]))
+    const products = rawProducts
+      .filter((p) => merchantsMap.has(p.merchant_id))
+      .map((p) => ({ ...p, profiles: merchantsMap.get(p.merchant_id) }))
+
+    return {
+      products,
+      categories: (categoriesRes.data as { id: string; name: string; icon_url: string | null }[]) || [],
+    }
+  },
+  ["storefront-catalog-v1"],
+  { revalidate: 60, tags: ["storefront-catalog"] }
+)
+
+export const getCachedStorefrontCatalog = cache(async () => {
+  try {
+    return await fetchCachedStorefrontCatalog()
+  } catch {
+    return { products: [], categories: [] }
+  }
+})
+
+/** كتالوج المواد المركزية (master_products + categories) — مخزّن سحابياً 120 ثانية ويُبطل فورياً بـ revalidateTag("master-catalog") */
+const fetchCachedMasterCatalog = unstable_cache(
+  async () => {
+    const [poolRes, categoriesRes] = await Promise.all([
+      supabaseAdmin
+        .from("master_products")
+        .select("id, name, description, barcode, image_url, base_price, units, unit_conversions, category_id, origin, updated_at, categories(name)")
+        .order("name", { ascending: true }),
+      supabaseAdmin.from("categories").select("id, name").order("name"),
+    ])
+    return {
+      masterProducts: poolRes.data || [],
+      categories: (categoriesRes.data as { id: string; name: string }[]) || [],
+    }
+  },
+  ["master-catalog-v1"],
+  { revalidate: 120, tags: ["master-catalog"] }
+)
+
+export const getCachedMasterCatalog = cache(async () => {
+  try {
+    return await fetchCachedMasterCatalog()
+  } catch {
+    return { masterProducts: [], categories: [] }
   }
 })

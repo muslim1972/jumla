@@ -29,44 +29,48 @@ export default async function CashierPage({ searchParams }: Props) {
   const todayStart = new Date()
   todayStart.setHours(0, 0, 0, 0)
 
-  const { data: recentSettlements } = await supabase
-    .from("orders")
-    .select(`
-      id,
-      invoice_number,
-      store_name,
-      amount_paid,
-      total_rounded,
-      returned_amount,
-      is_credit,
-      cashier_received_at,
-      cashier_staff_name,
-      dispatched_driver_name
-    `)
-    .eq("merchant_id", ctx.merchantId)
-    .eq("status", "completed")
-    .not("cashier_received_at", "is", null)
-    .gte("cashier_received_at", todayStart.toISOString())
-    .order("cashier_received_at", { ascending: false })
-    .limit(15)
+  const [recentRes, pendingRes] = await Promise.all([
+    supabase
+      .from("orders")
+      .select(`
+        id,
+        invoice_number,
+        store_name,
+        amount_paid,
+        total_rounded,
+        returned_amount,
+        is_credit,
+        cashier_received_at,
+        cashier_staff_name,
+        dispatched_driver_name
+      `)
+      .eq("merchant_id", ctx.merchantId)
+      .eq("status", "completed")
+      .not("cashier_received_at", "is", null)
+      .gte("cashier_received_at", todayStart.toISOString())
+      .order("cashier_received_at", { ascending: false })
+      .limit(15),
+    supabase
+      .from("orders")
+      .select(`
+        id,
+        invoice_number,
+        store_name,
+        total_rounded,
+        returned_amount,
+        status,
+        dispatched_driver_name,
+        created_at
+      `)
+      .eq("merchant_id", ctx.merchantId)
+      .or("status.in.(dispatched,approved,delivered),and(status.eq.preparing,counter_ready.eq.true)")
+      .not("invoice_number", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(30),
+  ])
 
-  const { data: pendingInvoices } = await supabase
-    .from("orders")
-    .select(`
-      id,
-      invoice_number,
-      store_name,
-      total_rounded,
-      returned_amount,
-      status,
-      dispatched_driver_name,
-      created_at
-    `)
-    .eq("merchant_id", ctx.merchantId)
-    .or("status.in.(dispatched,approved,delivered),and(status.eq.preparing,counter_ready.eq.true)")
-    .not("invoice_number", "is", null)
-    .order("created_at", { ascending: false })
-    .limit(30)
+  const recentSettlements = recentRes.data
+  const pendingInvoices = pendingRes.data
 
   return (
     <CashierClient

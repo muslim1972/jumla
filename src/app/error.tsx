@@ -13,6 +13,24 @@ export default function AppError({
 }) {
   useEffect(() => {
     console.error("App route error:", error)
+    const msg = String(error?.message || "")
+    const isStaleChunkOrAction =
+      error?.name === "ChunkLoadError" ||
+      msg.includes("ChunkLoadError") ||
+      msg.includes("Loading chunk") ||
+      msg.includes("Failed to fetch dynamically imported module") ||
+      msg.includes("Failed to find Server Action")
+    if (isStaleChunkOrAction && typeof window !== "undefined") {
+      try {
+        const last = Number(sessionStorage.getItem("jm_chunk_recover_ts") || "0")
+        if (Date.now() - last > 15000) {
+          sessionStorage.setItem("jm_chunk_recover_ts", String(Date.now()))
+          window.location.reload()
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
   }, [error])
 
   return (

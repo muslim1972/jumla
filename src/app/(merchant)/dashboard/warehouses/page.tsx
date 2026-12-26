@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/utils/supabase/server"
 import { getActorContext, hasPermission, resolveStaffHome } from "@/features/staff/lib/guard"
+import { getCachedMasterCatalog } from "@/lib/app-context"
 import { WarehouseHub } from "@/features/warehouse/components/warehouse-hub"
 import type {
   PoolMasterProduct,
@@ -55,7 +56,17 @@ export default async function WarehousesPage({
   const monthCutoff = new Date()
   monthCutoff.setDate(monthCutoff.getDate() - 30)
 
-  const [warehousesRes, merchantRes, staffRes, listsRes, deductionsRes] = await Promise.all([
+  const [
+    warehousesRes,
+    merchantRes,
+    staffRes,
+    listsRes,
+    deductionsRes,
+    itemsRes,
+    masterCatalog,
+    movementsRes,
+    recentListsRes,
+  ] = await Promise.all([
     supabase
       .from("warehouses")
       .select("*")
@@ -86,25 +97,13 @@ export default async function WarehousesPage({
       .eq("merchant_id", ctx.merchantId)
       .order("created_at", { ascending: false })
       .limit(60),
-  ])
-
-  const warehouses = (warehousesRes.data as Warehouse[]) || []
-  const defaultWarehouseId = warehouses.find(w => w.is_default)?.id ?? warehouses[0]?.id ?? null
-
-  // بنود المخازن + منتجاتها — متاحة أيضاً لموظف المخازن (إدخال وإخراج الكميات، الجرد، تعيين عامل التجهيز، وتأييد المرتجع)
-  const [itemsRes, poolRes, movementsRes, recentListsRes, categoriesRes] = await Promise.all([
-    defaultWarehouseId
-      ? supabase
-          .from("warehouse_items")
-          .select(`id, warehouse_id, product_id, quantity, min_stock_alert, low_stock_notified_at, updated_at,
-            product:products(id, name, image_url, units, unit_conversions, stock_unit, price, unit_type, master_product_id, categories(name))`)
-          .eq("merchant_id", ctx.merchantId)
-          .order("updated_at", { ascending: false })
-      : Promise.resolve({ data: [] as never[] }),
     supabase
-      .from("master_products")
-      .select("id, name, description, barcode, image_url, base_price, units, unit_conversions, category_id, origin, updated_at, categories(name)")
-      .order("name", { ascending: true }),
+      .from("warehouse_items")
+      .select(`id, warehouse_id, product_id, quantity, min_stock_alert, low_stock_notified_at, updated_at,
+        product:products(id, name, image_url, units, unit_conversions, stock_unit, price, unit_type, master_product_id, categories(name))`)
+      .eq("merchant_id", ctx.merchantId)
+      .order("updated_at", { ascending: false }),
+    getCachedMasterCatalog(),
     ctx.role === "merchant"
       ? supabase
           .from("warehouse_movements")
@@ -113,7 +112,6 @@ export default async function WarehousesPage({
           .order("created_at", { ascending: false })
           .limit(150)
       : Promise.resolve({ data: [] as never[], error: null }),
-
     ctx.role === "merchant"
       ? supabase
           .from("picking_lists")
@@ -123,14 +121,19 @@ export default async function WarehousesPage({
           .gte("picked_at", monthCutoff.toISOString())
           .limit(300)
       : Promise.resolve({ data: [] as never[] }),
-    supabase.from("categories").select("id, name").order("name"),
   ])
+
+  const warehouses = (warehousesRes.data as Warehouse[]) || []
+  const defaultWarehouseId = warehouses.find(w => w.is_default)?.id ?? warehouses[0]?.id ?? null
+  const scopedItems = defaultWarehouseId ? (itemsRes.data ?? []) : []
+  const poolRes = { data: masterCatalog.masterProducts }
+  const categoriesRes = { data: masterCatalog.categories }
 
   if (movementsRes.error) {
     console.error("[warehouses] خطأ جلب حركات المخزن:", movementsRes.error.message)
   }
 
-  const items = ((itemsRes.data ?? []) as unknown) as Array<WarehouseItem & { product: Record<string, unknown> | null }>
+  const items = ((scopedItems ?? []) as unknown) as Array<WarehouseItem & { product: Record<string, unknown> | null }>
   const normalizedItems: WarehouseItem[] = items.map(it => ({
     id: it.id,
     warehouse_id: it.warehouse_id,

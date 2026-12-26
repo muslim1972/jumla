@@ -1,11 +1,34 @@
 "use client"
 
+import { useEffect } from "react"
+
 export default function GlobalError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  useEffect(() => {
+    const msg = String(error?.message || "")
+    const isStaleChunkOrAction =
+      error?.name === "ChunkLoadError" ||
+      msg.includes("ChunkLoadError") ||
+      msg.includes("Loading chunk") ||
+      msg.includes("Failed to fetch dynamically imported module") ||
+      msg.includes("Failed to find Server Action")
+    if (isStaleChunkOrAction && typeof window !== "undefined") {
+      try {
+        const last = Number(sessionStorage.getItem("jm_chunk_recover_ts") || "0")
+        if (Date.now() - last > 15000) {
+          sessionStorage.setItem("jm_chunk_recover_ts", String(Date.now()))
+          window.location.reload()
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [error])
   return (
     <html lang="ar" dir="rtl">
       <body className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-900 p-4 font-sans">

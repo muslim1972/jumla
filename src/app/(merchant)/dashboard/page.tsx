@@ -2,28 +2,25 @@ import { Card, CardContent } from "@/components/ui/card"
 import { createClient } from "@/utils/supabase/server"
 import { redirect } from "next/navigation"
 import { getActorContext, resolveStaffHome } from "@/features/staff/lib/guard"
-import { getCurrentProfile } from "@/lib/app-context"
+import { getCurrentUser, getFullCurrentProfile } from "@/lib/app-context"
 import { MerchantSettings } from "@/features/merchant/components/merchant-settings"
 import { AlertCircle, TrendingUp, PackageX, DollarSign, Target } from "lucide-react"
 import { MerchantProductsList } from "@/features/merchant/components/merchant-products-list"
 
 export default async function DashboardPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const [user, actorCtx, fullProfile] = await Promise.all([
+    getCurrentUser(),
+    getActorContext(),
+    getFullCurrentProfile(),
+  ])
 
   // موظفو المتجر لا يدخلون صفحة منتجات/إعدادات التاجر — يوجَّهون لصفحاتهم المصرح بها
-  const actorCtx = await getActorContext()
   if (actorCtx?.role === "merchant_staff") {
     redirect(resolveStaffHome(actorCtx.permissions))
   }
 
-  const [profileResponse, currentProfile, productsResponse, ordersResponse, categoriesResponse] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('delivery_fee, support_phone, free_delivery_threshold')
-      .eq('id', user?.id)
-      .single(),
-    getCurrentProfile(),
+  const supabase = await createClient()
+  const [productsResponse, ordersResponse, categoriesResponse] = await Promise.all([
     supabase
       .from('products')
       .select('*, categories(name)')
@@ -38,7 +35,7 @@ export default async function DashboardPage() {
     supabase.from('categories').select('id, name'),
   ])
 
-  const { data: profile } = profileResponse
+  const profile = fullProfile
   const { data: products } = productsResponse
   const { data: orders } = ordersResponse
 
@@ -84,10 +81,10 @@ export default async function DashboardPage() {
     <div className="container mx-auto px-2 sm:px-4 py-1.5 sm:py-2.5 max-w-6xl space-y-2 sm:space-y-2.5">
       <section className="space-y-1">
         <MerchantSettings
-          initialDeliveryFee={profile?.delivery_fee}
-          initialSupportPhone={profile?.support_phone}
-          initialFreeDeliveryThreshold={profile?.free_delivery_threshold}
-          initialAvatarUrl={currentProfile.avatarUrl}
+          initialDeliveryFee={profile?.delivery_fee ?? null}
+          initialSupportPhone={profile?.support_phone ?? null}
+          initialFreeDeliveryThreshold={profile?.free_delivery_threshold ?? null}
+          initialAvatarUrl={profile?.avatar_url ?? null}
         />
         {!isProfileComplete && (
           <div className="p-2 bg-destructive/10 border border-destructive/20 rounded-xl flex gap-2 items-start text-destructive text-xs">

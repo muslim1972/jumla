@@ -194,4 +194,9 @@
   .animate-fade-orange {
     animation: fade-orange-text 2.5s ease-in-out infinite;
   }
+
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 280px;
+  }
 }

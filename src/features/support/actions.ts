@@ -2,6 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server"
 import { supabaseAdmin } from "@/utils/supabase/admin"
+import { getCurrentUser, getFullCurrentProfile } from "@/lib/app-context"
 import { revalidatePath } from "next/cache"
 import { roundTo250 } from "@/lib/round-to-250"
 import { sendNotificationToRole, sendNotificationToUser } from "@/utils/onesignal"
@@ -23,19 +24,11 @@ const ALLOWED_SUPPORT_ROLES = new Set(["support", "call_center", "admin"])
 const DELAY_THRESHOLD_MINUTES = 30
 
 async function requireSupportAgent() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return null
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, full_name, role")
-    .eq("id", user.id)
-    .single()
-
-  if (!profile || !profile.role || !ALLOWED_SUPPORT_ROLES.has(profile.role)) {
+  const [user, profile] = await Promise.all([
+    getCurrentUser(),
+    getFullCurrentProfile(),
+  ])
+  if (!user || !profile || !profile.role || !ALLOWED_SUPPORT_ROLES.has(profile.role)) {
     return null
   }
 

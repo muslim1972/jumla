@@ -2,6 +2,7 @@ import { createClient } from "@/utils/supabase/server"
 import { redirect } from "next/navigation"
 import { ProductExplorer } from "@/features/products/components/product-explorer"
 import { DeliveryDashboard } from "@/features/delivery/components/delivery-dashboard"
+import { getCurrentUser, getFullCurrentProfile, getCachedStorefrontCatalog } from "@/lib/app-context"
 import Link from "next/link"
 import { ShoppingCart } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -9,28 +10,13 @@ import { Button } from "@/components/ui/button"
 export const revalidate = 0
 
 export default async function Home() {
-  const supabase = await createClient()
-  
-  const { data: { user } } = await supabase.auth.getUser()
+  const [user, profileData] = await Promise.all([
+    getCurrentUser(),
+    getFullCurrentProfile(),
+  ])
 
-  let userRole = "guest"
-  let profile: { role: string; full_name: string | null } | null = null
-
-  // فحص دور المستخدم أولاً قبل سحب 500 منتج لتفادي التأخير وفشل التوجيه (Redirect Timeout)
-  if (user) {
-    const { data: profileData } = await supabase
-      .from('profiles')
-      .select('role, full_name')
-      .eq('id', user.id)
-      .single()
-
-    if (profileData) {
-      profile = profileData
-      if (profileData.role) {
-        userRole = profileData.role
-      }
-    }
-  }
+  const userRole = profileData?.role || "guest"
+  const profile = profileData ? { role: userRole, full_name: profileData.full_name } : null
 
   // توجيه المستخدمين إلى لوحات التحكم الخاصة بهم فوراً قبل أي استعلام ثقيل
   if (userRole === "admin") {
@@ -46,67 +32,27 @@ export default async function Home() {
     return redirect("/materials")
   }
 
-  const [productsResponse, cartResponse, categoriesResponse] = await Promise.all([
-    supabase
-      .from('products')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(500),
-    user
-      ? supabase
-          .from('cart_items')
-          .select('id, product_id, quantity, unit_type')
-          .eq('user_id', user.id)
-      : Promise.resolve({ data: null, error: null }),
-    supabase.from('categories').select('id, name, icon_url')
-  ])
-
-  const rawProducts = (productsResponse.data as any) || []
-  if (productsResponse.error) {
-    console.error("[الرئيسية] فشل جلب المنتجات:", productsResponse.error)
-  }
-
-  const merchantIds = [...new Set(rawProducts.map((p: any) => p.merchant_id).filter(Boolean))]
-
   let products: any[] = []
-  if (merchantIds.length > 0) {
-    let merchants: any[] | null = null
-    const { data: merchantsWithAvatar, error: merchantsError } = await supabase
-      .from('profiles')
-      .select('id, full_name, delivery_fee, role, avatar_url')
-      .in('id', merchantIds)
-      .eq('role', 'merchant')
-
-    if (merchantsError) {
-      const { data: merchantsFallback, error: fallbackError } = await supabase
-        .from('profiles')
-        .select('id, full_name, delivery_fee, role')
-        .in('id', merchantIds)
-        .eq('role', 'merchant')
-      if (fallbackError) {
-        console.error("[الرئيسية] فشل جلب التجار المجهّزين:", fallbackError)
-      }
-      merchants = merchantsFallback
-    } else {
-      merchants = merchantsWithAvatar
-    }
-
-    const merchantsMap = new Map((merchants || []).map((m) => [m.id, m]))
-    products = rawProducts.filter((p: any) => merchantsMap.has(p.merchant_id))
-      .map((p: any) => ({ ...p, profiles: merchantsMap.get(p.merchant_id) }))
-  }
-
-  // Fetch cart items for the user if logged in
+  let dbCategories: { id: string; name: string; icon_url: string | null }[] = []
   let cartItems: { id: string; product_id: string; quantity: number; unit_type?: string }[] = []
-  if (cartResponse.data) {
-    cartItems = cartResponse.data
-  }
 
-  // Fetch categories safely in case the table doesn't exist yet
-  let dbCategories: {id: string, name: string, icon_url: string | null}[] = []
-  const { data: categoriesData, error: catError } = categoriesResponse
-  if (!catError && categoriesData) {
-    dbCategories = categoriesData
+  if (userRole !== "delivery") {
+    const supabase = await createClient()
+    const [catalog, cartResponse] = await Promise.all([
+      getCachedStorefrontCatalog(),
+      user
+        ? supabase
+            .from('cart_items')
+            .select('id, product_id, quantity, unit_type')
+            .eq('user_id', user.id)
+        : Promise.resolve({ data: null, error: null }),
+    ])
+
+    products = catalog.products
+    dbCategories = catalog.categories
+    if (cartResponse.data) {
+      cartItems = cartResponse.data
+    }
   }
 
   return (

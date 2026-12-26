@@ -487,7 +487,7 @@ export function ProductExplorer({
                     href={`/store/${encodeURIComponent(product.merchant_id)}?product=${encodeURIComponent(product.id)}`}
                     prefetch={false}
                     aria-label={`عرض ${product.name} في متجر ${merchantName}`}
-                    className="bg-white rounded-2xl border border-slate-200 px-3 sm:px-4 pb-3 sm:pb-4 pt-0 hover:border-[#d97706]/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d97706] transition-all flex flex-col justify-between group"
+                    className="cv-auto bg-white rounded-2xl border border-slate-200 px-3 sm:px-4 pb-3 sm:pb-4 pt-0 hover:border-[#d97706]/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d97706] transition-all flex flex-col justify-between group"
                   >
                     {/* صورة المادة بعرض البطاقة ومحاذاة أعلى حافتها */}
                     <div className="aspect-video bg-slate-50 rounded-xl relative overflow-hidden flex items-center justify-center mb-2.5 border border-slate-100">

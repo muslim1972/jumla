@@ -1,7 +1,7 @@
 "use server"
 
 import { createClient } from "@/utils/supabase/server"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 import { validateBarcode } from "@/features/materials/lib/barcode"
 import { calculateUnitMultipliers } from "@/features/materials/lib/units"
 import { getActorContext, hasPermission } from "@/features/staff/lib/guard"
@@ -101,6 +101,8 @@ export async function createCategory(name: string) {
     return { success: false, error: error.message }
   }
 
+  revalidateTag("master-catalog", "max")
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/materials")
   return { success: true, category: data }
 }
@@ -230,6 +232,8 @@ export async function createMasterProduct(formData: FormData) {
     if (error) return { success: false, error: translateMasterError(error) }
   }
 
+  revalidateTag("master-catalog", "max")
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/materials")
   revalidatePath("/dashboard")
   return { success: true }
@@ -343,6 +347,8 @@ export async function editMasterProduct(formData: FormData) {
   if (error) return { success: false, error: translateMasterError(error) }
   if (!updated) return { success: false, error: "لم يُحفظ التصحيح: ربما عدّل مستخدم آخر المادة، أو لم تُطبّق سياسة الكتالوج. حدّث الصفحة وتحقق من إعداد قاعدة البيانات ثم أعد المحاولة." }
 
+  revalidateTag("master-catalog", "max")
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/materials")
   revalidatePath("/dashboard")
   revalidatePath("/dashboard/warehouses")
@@ -373,6 +379,8 @@ export async function deleteMasterProduct(id: string) {
 
   if (error) return { success: false, error: error.message }
 
+  revalidateTag("master-catalog", "max")
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/materials")
   revalidatePath("/dashboard")
   return { success: true }

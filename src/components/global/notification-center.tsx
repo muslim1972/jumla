@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation"
 import { Bell, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { createClient } from "@/utils/supabase/client"
-import { getNotifications, markAllNotificationsAsRead } from "@/features/notifications/actions"
-import { getNotificationHref } from "@/features/notifications/order-routing"
+import { markAllNotificationsAsRead } from "@/features/notifications/actions"
+import { extractOrderNotificationReference, getNotificationHref } from "@/features/notifications/order-routing"
 
 interface NotificationItem {
   id: string
@@ -30,7 +30,13 @@ function timeAgo(dateStr: string) {
   return new Date(dateStr).toLocaleDateString("ar-IQ", { year: "numeric", month: "short", day: "numeric" })
 }
 
-export function NotificationCenter({ userRole }: { userRole?: string | null }) {
+export function NotificationCenter({
+  userRole,
+  isAuthenticated = Boolean(userRole),
+}: {
+  userRole?: string | null
+  isAuthenticated?: boolean
+}) {
   const router = useRouter()
   const pathname = usePathname()
   const [isOpen, setIsOpen] = useState(false)
@@ -39,43 +45,76 @@ export function NotificationCenter({ userRole }: { userRole?: string | null }) {
   const [isLoading, setIsLoading] = useState(true)
   const containerRef = useRef<HTMLDivElement>(null)
   const markedRef = useRef(false)
+  const userIdRef = useRef<string | null>(null)
 
   const load = useCallback(async () => {
-    const result = await getNotifications()
-    setItems(result.notifications || [])
-    setUnreadCount(result.unreadCount || 0)
+    if (!isAuthenticated) {
+      setIsLoading(false)
+      return
+    }
+    const supabase = createClient()
+    let uid = userIdRef.current
+    if (!uid) {
+      const { data: { user } } = await supabase.auth.getUser()
+      uid = user?.id ?? null
+      userIdRef.current = uid
+    }
+    if (!uid) {
+      setItems([])
+      setUnreadCount(0)
+      setIsLoading(false)
+      return
+    }
+    const { data, error } = await supabase
+      .from("notifications")
+      .select("id, title, message, is_read, created_at")
+      .eq("user_id", uid)
+      .order("created_at", { ascending: false })
+      .limit(30)
+
+    if (!error && data) {
+      const mapped = data.map((notification: any) => {
+        const { message, orderId } = extractOrderNotificationReference(notification.message)
+        return { ...notification, message, order_id: orderId }
+      })
+      setItems(mapped)
+      setUnreadCount(mapped.filter((n: any) => !n.is_read).length)
+    }
     setIsLoading(false)
-  }, [])
+  }, [isAuthenticated])
 
   useEffect(() => {
+    if (!isAuthenticated) return
     const supabase = createClient()
     let channel: ReturnType<typeof supabase.channel> | null = null
 
     const init = async () => {
       await load()
-      // فلترة القناة بإشعارات هذا المستخدم فقط — بدل بث جدول notifications كاملاً
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
+      const uid = userIdRef.current
+      if (!uid) return
       channel = supabase
         .channel("notification_center_realtime")
-        .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` }, () => {
+        .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` }, () => {
           load()
         })
         .subscribe()
     }
     init()
 
-    // استماع للتحديث عند استعادة تركيز النافذة وتحديث دوري
-    const onFocus = () => load()
+    const onFocus = () => {
+      if (document.visibilityState === "visible") load()
+    }
     window.addEventListener("focus", onFocus)
-    const interval = setInterval(load, 15000)
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") load()
+    }, 60000)
 
     return () => {
       window.removeEventListener("focus", onFocus)
       clearInterval(interval)
       if (channel) supabase.removeChannel(channel)
     }
-  }, [load])
+  }, [isAuthenticated, load])
 
   // إغلاق عند النقر خارج الجرس
   useEffect(() => {

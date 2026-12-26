@@ -1,7 +1,7 @@
 "use server"
 
 import { createClient } from "@/utils/supabase/server"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 import { getActorContext, hasPermission } from "@/features/staff/lib/guard"
 import { displayToBase, multiplierToBase } from "@/features/warehouse/lib/helpers"
 import { checkAndNotifyLowStock } from "@/features/warehouse/low-stock"
@@ -13,6 +13,7 @@ import { DEDUCTION_REASON_LABELS, type DeductionReasonType, type WarehouseDeduct
 // ============================================================================
 
 function refresh() {
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/dashboard/warehouses")
   revalidatePath("/dashboard")
   revalidatePath("/")

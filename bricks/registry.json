@@ -21,6 +21,7 @@
         "src/features/support/components/support-console.tsx",
         "scripts/support/01-support-operations.sql",
         "scripts/migrations/DEC-66-platform-upgrades.sql",
+        "scripts/migrations/DEC-67-performance-indexes.sql",
         "src/app/api/cron/keep-alive/route.ts",
         "src/app/error.tsx",
         "src/app/favicon.ico",
@@ -67,6 +68,7 @@
         "src/utils/staff.ts",
         "src/utils/supabase/admin.ts",
         "src/utils/supabase/client.ts",
+        "src/utils/supabase/fetch-retry.ts",
         "src/utils/supabase/middleware.ts",
         "src/utils/supabase/server.ts"
       ],

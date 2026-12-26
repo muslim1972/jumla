@@ -33,14 +33,18 @@ export default async function MerchantOrdersPage({
 
   const supabase = await createClient()
   const canAssignPicking = !ctx.isStaff || hasPermission(ctx, "warehouse")
-  const staffRows = canAssignPicking
-    ? (await supabase
-        .from("profiles")
-        .select("id, full_name, username, permissions, is_active, last_login_at, created_at")
-        .eq("role", "merchant_staff")
-        .eq("parent_merchant_id", ctx.merchantId)
-        .eq("is_active", true)).data
-    : []
+  const [staffRes, result] = await Promise.all([
+    canAssignPicking
+      ? supabase
+          .from("profiles")
+          .select("id, full_name, username, permissions, is_active, last_login_at, created_at")
+          .eq("role", "merchant_staff")
+          .eq("parent_merchant_id", ctx.merchantId)
+          .eq("is_active", true)
+      : Promise.resolve({ data: [] as any[] }),
+    getMerchantOrders(),
+  ])
+  const staffRows = staffRes.data
 
   const pickers: StaffMember[] = ((staffRows ?? []) as Array<{
     id: string; full_name: string | null; username: string | null; permissions: string[] | null; is_active: boolean; last_login_at: string | null; created_at: string
@@ -55,8 +59,6 @@ export default async function MerchantOrdersPage({
       last_login_at: s.last_login_at,
       created_at: s.created_at,
     }))
-
-  const result = await getMerchantOrders()
 
   if (result.error) {
     return (

@@ -69,11 +69,33 @@ export default function OneSignalProvider({ userId }: { userId?: string }) {
       }
     }
 
-    initOneSignal();
+    // تأجيل تهيئة SDK الإشعارات حتى خمول المتصفح لتسريع النهوض الأول
+    if (typeof window === 'undefined') return
+    let idleId: number | null = null
+    let loadHandler: (() => void) | null = null
+
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(() => {
+        if (!cancelled) void initOneSignal()
+      }, { timeout: 2500 })
+    } else if (document.readyState === 'complete') {
+      void initOneSignal()
+    } else {
+      loadHandler = () => {
+        if (!cancelled) void initOneSignal()
+      }
+      window.addEventListener('load', loadHandler, { once: true })
+    }
 
     return () => {
-      cancelled = true;
-    };
+      cancelled = true
+      if (idleId !== null && 'cancelIdleCallback' in window) {
+        window.cancelIdleCallback(idleId)
+      }
+      if (loadHandler) {
+        window.removeEventListener('load', loadHandler)
+      }
+    }
   }, [userId]);
 
   return null;

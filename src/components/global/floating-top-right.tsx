@@ -99,7 +99,7 @@ export function FloatingTopRight({
           cartCount && cartCount > 0 ? "bottom-20 sm:bottom-24" : "bottom-5 sm:bottom-6"
         )}
       >
-        <NotificationCenter userRole={userRole} />
+        <NotificationCenter userRole={userRole} isAuthenticated={Boolean(userRole)} />
       </div>
 
       <UserProfileModal 

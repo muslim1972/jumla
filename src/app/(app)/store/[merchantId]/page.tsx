@@ -1,7 +1,8 @@
 import { createClient } from "@/utils/supabase/server"
-import { notFound, redirect } from "next/navigation"
+import { notFound } from "next/navigation"
 import { StoreClient } from "./store-client"
 import { prioritizeSelectedProduct } from "./prioritize-selected-product"
+import { getCurrentUser, getFullCurrentProfile } from "@/lib/app-context"
 
 export const revalidate = 0
 
@@ -13,33 +14,41 @@ export default async function StorePage({ params, searchParams }: {
   const [{ merchantId }, query] = await Promise.all([params, searchParams])
   const selectedProductId = typeof query.product === "string" ? query.product : undefined
 
-  // Start independent queries immediately
-  const userPromise = supabase.auth.getUser()
-  const merchantProfilePromise = supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', merchantId)
-    .eq('role', 'merchant')
-    .single()
-  const merchantProductsPromise = supabase
-    .from('products')
-    .select('*')
-    .eq('merchant_id', merchantId)
-    .order('created_at', { ascending: false })
-  const productInvoiceCountsPromise = supabase.rpc('get_merchant_product_invoice_counts', {
-    p_merchant_id: merchantId,
-  })
-  const categoriesPromise = supabase
-    .from('categories')
-    .select('id, name')
-
-  // Wait for the first batch
-  const [userResponse, profileResponse, productsResponse, productInvoiceCountsResponse, categoriesResponse] = await Promise.all([
-    userPromise,
-    merchantProfilePromise,
-    merchantProductsPromise,
-    productInvoiceCountsPromise,
-    categoriesPromise,
+  // تشغيل جميع الاستعلامات المستقلة بالتوازي في دفعة واحدة لتفادي أي شلال شبكي
+  const [
+    user,
+    currentProfile,
+    profileResponse,
+    productsResponse,
+    productInvoiceCountsResponse,
+    categoriesResponse,
+    reviewsResponse,
+  ] = await Promise.all([
+    getCurrentUser(),
+    getFullCurrentProfile(),
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', merchantId)
+      .eq('role', 'merchant')
+      .single(),
+    supabase
+      .from('products')
+      .select('*')
+      .eq('merchant_id', merchantId)
+      .order('created_at', { ascending: false }),
+    supabase.rpc('get_merchant_product_invoice_counts', {
+      p_merchant_id: merchantId,
+    }),
+    supabase
+      .from('categories')
+      .select('id, name'),
+    supabase
+      .from('user_ratings')
+      .select('id, rating, comment, created_at, rater_id')
+      .eq('rated_id', merchantId)
+      .eq('rated_role', 'merchant')
+      .order('created_at', { ascending: false }),
   ])
 
   if (profileResponse.error || !profileResponse.data) {
@@ -58,108 +67,83 @@ export default async function StorePage({ params, searchParams }: {
   if (categoriesResponse.error) {
     console.error("[صفحة متجر المجهّز] فشل تحميل الأقسام:", categoriesResponse.error)
   }
-  const user = userResponse.data.user
 
-  let userRole = "guest"
-  let cartItems: { id: string; product_id: string; quantity: number }[] = []
+  const userRole = currentProfile?.role || "guest"
+  const reviewsData = reviewsResponse.data || []
 
-  // If user exists, fetch their dependent data in parallel!
-  if (user) {
-    const [profileRes, cartRes] = await Promise.all([
-      supabase.from('profiles').select('role').eq('id', user.id).single(),
-      supabase.from('cart_items').select('id, product_id, quantity, unit_type').eq('user_id', user.id)
-    ])
-    
-    if (profileRes.data) userRole = profileRes.data.role
-    if (cartRes.data) cartItems = cartRes.data
+  let averageRating = 0
+  let ratingCount = 0
+  if (reviewsData.length > 0) {
+    const sum = reviewsData.reduce((acc, curr) => acc + curr.rating, 0)
+    averageRating = sum / reviewsData.length
+    ratingCount = reviewsData.length
   }
 
-  // Fetch average rating for the merchant
-  let averageRating = 0;
-  let ratingCount = 0;
-  const { data: ratingsData } = await supabase
-    .from('user_ratings')
-    .select('rating')
-    .eq('rated_id', merchantId)
-    .eq('rated_role', 'merchant')
+  const raterIds = Array.from(new Set(reviewsData.map((r) => r.rater_id).filter(Boolean)))
 
-  if (ratingsData && ratingsData.length > 0) {
-    const sum = ratingsData.reduce((acc, curr) => acc + curr.rating, 0);
-    averageRating = sum / ratingsData.length;
-    ratingCount = ratingsData.length;
-  }
+  // الدفعة الثانية المتوازية (المعتمدة على user و raterIds)
+  const [cartRes, userOrderRes, ratersProfilesRes] = await Promise.all([
+    user
+      ? supabase.from('cart_items').select('id, product_id, quantity, unit_type').eq('user_id', user.id)
+      : Promise.resolve({ data: null }),
+    user
+      ? supabase
+          .from('orders')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('merchant_id', merchantId)
+          .in('status', ['delivered', 'completed'])
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    raterIds.length > 0
+      ? (async () => {
+          const withAvatar = await supabase
+            .from('profiles')
+            .select('id, full_name, store_name, avatar_url')
+            .in('id', raterIds)
+          if (withAvatar.error) {
+            return supabase
+              .from('profiles')
+              .select('id, full_name, store_name')
+              .in('id', raterIds)
+          }
+          return withAvatar
+        })()
+      : Promise.resolve({ data: [] as any[] }),
+  ])
 
-  // Fetch detailed reviews for the merchant
-  let reviews: any[] = [];
-  const { data: reviewsData } = await supabase
-    .from('user_ratings')
-    .select('id, rating, comment, created_at, rater_id')
-    .eq('rated_id', merchantId)
-    .eq('rated_role', 'merchant')
-    .order('created_at', { ascending: false })
+  const cartItems = cartRes.data || []
+  const userCompletedOrderId = userOrderRes.data?.id ?? null
 
-  if (reviewsData && reviewsData.length > 0) {
-    const raterIds = Array.from(new Set(reviewsData.map(r => r.rater_id)));
-    let ratersProfiles: any[] | null = null;
-    const { data: ratersWithAvatar, error: ratersErr } = await supabase
-      .from('profiles')
-      .select('id, full_name, store_name, avatar_url')
-      .in('id', raterIds);
-
-    if (ratersErr) {
-      const { data: ratersFallback } = await supabase
-        .from('profiles')
-        .select('id, full_name, store_name')
-        .in('id', raterIds);
-      ratersProfiles = ratersFallback;
-    } else {
-      ratersProfiles = ratersWithAvatar;
-    }
-
-    const raterMap = new Map((ratersProfiles || []).map(p => [
+  const raterMap = new Map(
+    (ratersProfilesRes.data || []).map((p: any) => [
       p.id,
       {
         name: p.store_name || p.full_name || 'صاحب ماركت',
         avatarUrl: p.avatar_url || null,
-      }
-    ]));
+      },
+    ])
+  )
 
-    reviews = reviewsData.map(r => ({
-      id: r.id,
-      rating: r.rating,
-      comment: r.comment,
-      created_at: r.created_at,
-      reviewerName: raterMap.get(r.rater_id)?.name || 'صاحب ماركت',
-      reviewerAvatarUrl: raterMap.get(r.rater_id)?.avatarUrl || null,
-    }));
-  }
-
-  // Check if current logged-in buyer has any completed order with this merchant to allow direct rating
-  let userCompletedOrderId: string | null = null;
-  if (user) {
-    const { data: userOrder } = await supabase
-      .from('orders')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('merchant_id', merchantId)
-      .in('status', ['delivered', 'completed'])
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (userOrder) {
-      userCompletedOrderId = userOrder.id;
-    }
-  }
+  const reviews = reviewsData.map((r) => ({
+    id: r.id,
+    rating: r.rating,
+    comment: r.comment,
+    created_at: r.created_at,
+    reviewerName: raterMap.get(r.rater_id)?.name || 'صاحب ماركت',
+    reviewerAvatarUrl: raterMap.get(r.rater_id)?.avatarUrl || null,
+  }))
 
   return (
     <div className="w-full bg-muted/10">
-      <StoreClient 
-        merchant={merchantProfile} 
-        products={products} 
+      <StoreClient
+        merchant={merchantProfile}
+        products={products}
         categories={categories}
-        user={user} 
-        cartItems={cartItems} 
+        user={user}
+        cartItems={cartItems}
         userRole={userRole}
         salesRankingAvailable={!productInvoiceCountsResponse.error}
         averageRating={averageRating}

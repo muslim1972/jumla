@@ -2,7 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server"
 import { supabaseAdmin } from "@/utils/supabase/admin"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024 // 2 MB
 
@@ -141,6 +141,7 @@ export async function uploadProfileAvatarAction(formData: FormData): Promise<{
     await supabaseAdmin.storage.from("avatars").remove([oldPath])
   }
 
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/", "layout")
   return { success: true, avatarUrl: publicUrl }
 }
@@ -174,6 +175,7 @@ export async function removeProfileAvatarAction(): Promise<{
     await supabaseAdmin.storage.from("avatars").remove([oldPath])
   }
 
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/", "layout")
   return { success: true }
 }

@@ -1,7 +1,7 @@
 "use server"
 
 import { createClient } from "@/utils/supabase/server"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 import { validateBarcode } from "@/features/materials/lib/barcode"
 
 const PROVIDERS = {
@@ -414,6 +414,7 @@ export async function importExternalProductRows(
     return { success: false as const, error: "تعذر رفع المواد إلى الكتالوج المركزي: " + error.message }
   }
 
+  revalidateTag("master-catalog", "max")
   revalidatePath("/admin")
   revalidatePath("/materials")
   return { success: true as const, insertedCount: toInsert.length, skippedCount }

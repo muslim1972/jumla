@@ -2,27 +2,26 @@ import { createClient } from "@/utils/supabase/server"
 import { supabaseAdmin } from "@/utils/supabase/admin"
 import { redirect } from "next/navigation"
 import { AdminClient } from "./admin-client"
+import { getCurrentUser, getFullCurrentProfile } from "@/lib/app-context"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
 
 export default async function AdminPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const [user, profile] = await Promise.all([
+    getCurrentUser(),
+    getFullCurrentProfile(),
+  ])
 
   if (!user) {
     redirect("/login")
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single()
-
   if (profile?.role !== "admin") {
     redirect("/")
   }
+
+  const supabase = await createClient()
 
   // Fetch all datasets concurrently on the server
   let profiles: any[] = []

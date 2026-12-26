@@ -1,15 +1,14 @@
 "use client"
 
-import { usePathname, useRouter } from "next/navigation"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { Package, Receipt, Inbox, Archive as ArchiveIcon, Loader2, ChevronRight, ChevronLeft, UserCheck, Wallet, Warehouse, ClipboardList, Landmark } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useTransition, useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useCallback } from "react"
 import { createClient } from "@/utils/supabase/client"
 
 export function MerchantTabs({ merchantId, initialPendingCount, initialUnpaidBillsCount, staffPermissions }: { merchantId?: string, initialPendingCount?: number, initialUnpaidBillsCount?: number, staffPermissions?: { sales: boolean, warehouse: boolean, picking: boolean, cashier?: boolean } | null }) {
   const pathname = usePathname()
-  const router = useRouter()
-  const [isPending, startTransition] = useTransition()
   const [pendingTab, setPendingTab] = useState<string | null>(null)
   
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -94,30 +93,30 @@ export function MerchantTabs({ merchantId, initialPendingCount, initialUnpaidBil
     }
   }, [merchantId, supabase])
 
-  const checkScroll = () => {
+  const checkScroll = useCallback(() => {
     if (scrollRef.current) {
       const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current
-      // في وضع RTL (من اليمين لليسار):
-      // scrollLeft غالباً يكون سالباً في المتصفحات الحديثة، أو يعتمد على اتجاه المتصفح.
       const absScrollLeft = Math.abs(scrollLeft)
-      
-      // إذا تحركنا بعيداً عن نقطة البداية (اليمين)، يمكننا العودة لليمين
       setCanScrollRight(absScrollLeft > 2)
-      // إذا لم نصل إلى النهاية (اليسار)، يمكننا التمرير لليسار
       setCanScrollLeft(absScrollLeft < scrollWidth - clientWidth - 2)
     }
-  }
+  }, [])
 
   useEffect(() => {
+    setPendingTab(null)
+  }, [pathname])
+
+  useEffect(() => {
+    const el = scrollRef.current
     checkScroll()
     window.addEventListener('resize', checkScroll)
-    // إعادة التحقق بعد مدة قصيرة للتأكد من حساب الخطوط بشكل صحيح
-    const timeout = setTimeout(checkScroll, 100)
+    const observer = typeof ResizeObserver === 'undefined' || !el ? null : new ResizeObserver(checkScroll)
+    if (el && observer) observer.observe(el)
     return () => {
       window.removeEventListener('resize', checkScroll)
-      clearTimeout(timeout)
+      observer?.disconnect()
     }
-  }, [])
+  }, [checkScroll])
 
   const scroll = (direction: 'right' | 'left') => {
     if (scrollRef.current) {
@@ -216,26 +215,22 @@ export function MerchantTabs({ merchantId, initialPendingCount, initialUnpaidBil
               : pathname.includes(tab.href)
               
             const Icon = tab.icon
-            const isTabPending = isPending && pendingTab === tab.href
+            const isTabPending = pendingTab === tab.href
 
             return (
-              <button 
+              <Link 
                 key={tab.href}
+                href={tab.href}
+                prefetch={true}
                 onClick={() => {
-                  if (isActive) return;
-                  setPendingTab(tab.href);
-                  startTransition(() => {
-                    router.push(tab.href);
-                  });
+                  if (!isActive) setPendingTab(tab.href)
                 }}
-                disabled={isPending}
                 className={cn(
                   "flex items-center gap-2 pb-3 px-1 border-b-2 font-bold text-sm sm:text-base transition-colors whitespace-nowrap outline-none",
                   isActive 
                     ? "border-brand-orange text-brand-orange" 
                     : "border-transparent text-muted-foreground hover:text-foreground hover:border-border",
-                  isTabPending && "opacity-70",
-                  isPending && !isTabPending && "opacity-50 cursor-not-allowed"
+                  isTabPending && "opacity-75"
                 )}
               >
                 <div className="relative overflow-visible flex items-center justify-center">
@@ -247,7 +242,7 @@ export function MerchantTabs({ merchantId, initialPendingCount, initialUnpaidBil
                   )}
                 </div>
                 {tab.name}
-              </button>
+              </Link>
             )
           })}
         </div>

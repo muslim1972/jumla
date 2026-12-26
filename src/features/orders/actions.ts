@@ -2,7 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server"
 import { supabaseAdmin } from "@/utils/supabase/admin"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 import { sendNotificationToUser } from "@/utils/onesignal"
 import { roundTo250 } from "@/lib/round-to-250"
 import { checkAndNotifyLowStock } from "@/features/warehouse/low-stock"
@@ -111,6 +111,7 @@ export async function createOrder(data: {
       console.error("Order notification error:", notifyError)
     }
 
+    revalidateTag('storefront-catalog', 'max')
     revalidatePath('/cart')
     revalidatePath('/')
     return { success: true, orderId }
@@ -232,6 +233,7 @@ export async function editOrder(orderId: string) {
       message: `${message}\n[order_id:${order.id}]`
     })
 
+    revalidateTag('storefront-catalog', 'max')
     revalidatePath('/cart')
     revalidatePath('/')
     return { success: true }
@@ -353,6 +355,7 @@ export async function respondToOrderEdits(orderId: string, decision: "approve" |
         `تمت الموافقة على تعديلات القائمة رقم #${order.invoice_number} — يمكنك تجهيزها للمندوب الآن.`
       )
 
+      revalidateTag('storefront-catalog', 'max')
       revalidatePath('/cart')
       revalidatePath('/')
       return { success: true, decision: "approved" }
@@ -384,6 +387,7 @@ export async function respondToOrderEdits(orderId: string, decision: "approve" |
       `أُلغيت القائمة رقم #${order.invoice_number} من قبل المشتري وأُعيدت الكميات إلى مخزنك.`
     )
 
+    revalidateTag('storefront-catalog', 'max')
     revalidatePath('/cart')
     revalidatePath('/')
     return { success: true, decision: "cancelled" }

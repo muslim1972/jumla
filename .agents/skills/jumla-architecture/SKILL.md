@@ -694,3 +694,17 @@ npm run build
   5. `src/features/admin/actions.ts` و`contact-settings-tab.tsx` و`contact-settings-modal.tsx` و`floating-app-menu.tsx`: قبول الحفظ الجزئي لقنوات التواصل مع تحقق آمن للروابط وإظهار واتساب الدعم في القائمة العائمة.
   6. `src/features/orders/actions/counter.ts` و`src/features/orders/components/counter-sale.tsx`: إزالة مطابقة وربط الحسابات المسجلة وتثبيت المشتري العابر في الواجهة والخادم.
   7. إضافة اختبار `tests/ad-visibility.test.mjs` وتسجيل الملفات الجديدة في `bricks/registry.json`.
+
+
+### [2026-12-26] DEC-67: الهندسة الجذرية لسرعة النهوض الأول واستئصال شلالات الاستعلامات (تمهيداً للـ Native / Google Play)
+- **الدافع (بإقرار مجلس المداولة الخماسية بمشاركة إيليا غريغوريك وآدي أوسماني وفيليب والتون):**
+  معالجة البطء في النهوض الأول والانتقال بين الصفحات، وإنهاء حالات الاعتراض العابرة عند استيقاظ الهاتف أو برودة الاتصال قبل التحويل إلى تطبيق أصلي على Google Play.
+- **التنفيذ المعماري:**
+  1. `vercel.json` و`next.config.ts`: تثبيت منطقة تنفيذ Vercel في فرانكفورت (`"regions": ["fra1"]`) بمحاذاة Supabase الأوروبي والعراق، وترقية cron `keep-alive` إلى يومي (`0 3 * * *`)، وتفعيل `AVIF/WebP` وكاش صور لمدة 30 يوماً.
+  2. `src/utils/supabase/fetch-retry.ts` + `server.ts` + `admin.ts` + `client.ts`: غلاف `resilientFetch` يعيد محاولة طلبات القراءة (`GET/HEAD/OPTIONS`) عند أخطاء الشبكة أو `502-524` دون إعادة أي عملية كتابة، وتثبيت Singleton لعميل المتصفح، وتعطيل `persistSession` في `supabaseAdmin`.
+  3. `src/utils/supabase/middleware.ts`: مسار صفري (`0ms`) للزوار بلا كوكيز `sb-`، وتخطي فحص `profiles` في طلبات `Next-Action`، وختم كوكي جلسة موقّع بـ `HMAC-SHA256` (`jm_guard_v1` لمدة 60 ثانية) للحسابات المفعلة لتفادي استعلام `profiles` في كل نقرة.
+  4. `src/lib/app-context.ts` + الصفحات + الإجراءات: توسيع `getFullCurrentProfile`، وإضافة `getCachedStorefrontCatalog` (60 ثانية) و`getCachedMasterCatalog` (120 ثانية) مع إبطال فوري عبر `revalidateTag` عند أي تعديل، وتحويل استعلامات `(app)/page.tsx` و`store/[merchantId]/page.tsx` و`cart/page.tsx` و`dashboard/page.tsx` و`dashboard/orders/page.tsx` و`dashboard/cashier/page.tsx` و`dashboard/warehouses/page.tsx` و`admin/page.tsx` و`support/actions.ts` إلى استعلامات متوازية بدون شلالات.
+  5. `src/features/merchant/components/merchant-tabs.tsx`: تحويل التبويبات إلى `<Link prefetch={true}>` مع `ResizeObserver` بدلاً من `setTimeout`.
+  6. `src/components/global/notification-center.tsx` و`onesignal-provider.tsx`: تعطيل استعلامات الإشعارات للزوار، وتحويل قراءتها للمسجلين لعميل المتصفح المباشر بدل Server Action حتى لا تحجب طابور الراوتر، وتأجيل تهيئة `OneSignal` إلى `requestIdleCallback`.
+  7. `src/app/error.tsx` و`src/app/global-error.tsx` و`globals.css`: تعافٍ ذاتي لمرة واحدة عند `ChunkLoadError`، وتطبيق `content-visibility: auto` على بطاقات شبكة المنتجات.
+  8. `scripts/migrations/DEC-67-performance-indexes.sql`: تنفيذ 10 فهارس مركّبة للجداول الحرجة مباشرة على Supabase Cloud.

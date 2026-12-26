@@ -1,7 +1,7 @@
 "use server"
 
 import { createClient } from "@/utils/supabase/server"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 
 function calculateUnitsMultipliers(
   conversions: { from: string, to: string, multiplier: number }[],
@@ -78,6 +78,7 @@ export async function updateMerchantSettings(fee: number, phone: string, thresho
 
   if (error) return { success: false, error: error.message }
 
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/dashboard")
   return { success: true }
 }
@@ -151,6 +152,7 @@ export async function addProductWithUnits(formData: FormData) {
 
   if (error) return { success: false, error: error.message }
 
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/dashboard")
   revalidatePath("/")
   return { success: true }
@@ -227,6 +229,7 @@ export async function editProductWithUnits(formData: FormData) {
 
   if (error) return { success: false, error: error.message }
 
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/dashboard")
   revalidatePath("/")
   return { success: true }
@@ -328,6 +331,7 @@ export async function linkMasterProduct(formData: FormData) {
 
   if (error) return { success: false, error: error.message }
 
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/dashboard")
   revalidatePath("/")
   return { success: true }
@@ -400,6 +404,7 @@ export async function editLinkedProductPricing(formData: FormData) {
 
   if (error) return { success: false, error: error.message }
 
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/dashboard")
   revalidatePath("/")
   return { success: true }
@@ -431,6 +436,7 @@ export async function deleteProductAction(id: string) {
     return { success: false, error: error.message }
   }
 
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/dashboard")
   revalidatePath("/")
   return { success: true }

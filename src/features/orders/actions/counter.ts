@@ -2,7 +2,7 @@
 
 import { supabaseAdmin } from "@/utils/supabase/admin"
 import { getActorContext, hasPermission } from "@/features/staff/lib/guard"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 
 async function seller() {
   const ctx = await getActorContext()
@@ -78,6 +78,7 @@ export async function issueCounterOrder(key:string, name:string, phone:string,st
   if (error) return {error:error.code === "P0001" && error.message.startsWith("حضوري")
     ? error.message : "تعذّر إصدار الفاتورة. تحقق من تفعيل الخدمة وأعد المحاولة."}
   if(preview) return {total:Number(data)}
+  revalidateTag("storefront-catalog", "max")
   revalidatePath("/dashboard/orders")
   return {invoice:String(data), sent:ctx.isStaff}
 }
